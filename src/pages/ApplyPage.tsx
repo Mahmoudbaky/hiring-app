@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { Fragment, useEffect, useState } from "react"
 import { useNavigate, useSearchParams } from "react-router-dom"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -7,9 +7,8 @@ import { format } from "date-fns"
 import { CalendarIcon, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Icon } from "@/components/icons"
-import { Card } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import { Btn, BrandLogo, DInput, DTextarea, SectionHeading } from "@/components/shell"
+import { Btn, BrandLogo, DInput, DTextarea } from "@/components/shell"
+import { ThemeToggle } from "@/components/theme-toggle"
 import { Combobox } from "@/components/ui/combobox"
 import { DSelect } from "@/components/ui/dselect"
 import { PhoneInput } from "@/components/ui/phone-input"
@@ -25,7 +24,6 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import {
-  // useQualificationTypes,
   useDepartments,
   useProfessionalGrades,
   useGeneralSpecialties,
@@ -35,7 +33,7 @@ import { CvUpload } from "@/components/cv-upload"
 
 /* ── Zod schema ───────────────────────────────────────────────────── */
 const schema = z.object({
-  hiringCompanyCode: z.string().min(1, "كود الشركة مطلوب"),
+  hiringCompanyCode: z.string().min(1, "كود جهة التوظيف مطلوب"),
   applicant: z.object({
     name: z.string().min(1, "الاسم مطلوب"),
     email: z.string().email("بريد إلكتروني غير صالح"),
@@ -60,18 +58,125 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>
 
-// const YEARS_OF_EXPERIENCE = [
-//   { value: "less_than_1", label: "أقل من سنة" },
-//   { value: "1_3", label: "1 - 3 سنوات" },
-//   { value: "3_5", label: "3 - 5 سنوات" },
-//   { value: "5_10", label: "5 - 10 سنوات" },
-//   { value: "more_than_10", label: "أكثر من 10 سنوات" },
-// ]
+/* ── Numbered form section ────────────────────────────────────────────
+   The applicant needs to know how much is left, so the sequence is real
+   information here — not decoration. */
+function FormSection({
+  id,
+  num,
+  title,
+  hint,
+  children,
+}: {
+  id: string
+  num: number
+  title: string
+  hint?: string
+  children: React.ReactNode
+}) {
+  return (
+    <section id={id} className="scroll-mt-8 border-t border-border pt-8">
+      <div className="mb-6 flex items-baseline gap-3">
+        <span className="font-mono text-[13px] font-medium text-primary">
+          {num}
+        </span>
+        <div>
+          <h2 className="font-heading text-[17px] font-semibold text-foreground">
+            {title}
+          </h2>
+          {hint && (
+            <p className="mt-1 text-[12.5px] text-muted-foreground">{hint}</p>
+          )}
+        </div>
+      </div>
+      {children}
+    </section>
+  )
+}
 
-// const QUALIFICATION_YEARS = Array.from({ length: 40 }, (_, i) => {
-//   const year = new Date().getFullYear() - i
-//   return { value: String(year), label: String(year) }
-// })
+/* ── Cascade step ─────────────────────────────────────────────────────
+   Sector → grade → specialty is a genuine dependency chain: each step
+   only becomes answerable once the one above it is. The connector and
+   the dimming encode that, so the gating never comes as a surprise. */
+function ChainStep({
+  num,
+  active,
+  first,
+  children,
+}: {
+  num: number
+  active: boolean
+  first?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <div className={cn("relative ps-8", !first && "pt-5")}>
+      {!first && (
+        <span
+          aria-hidden
+          className="absolute start-[9.5px] top-0 h-5 w-px bg-border"
+        />
+      )}
+      <span
+        aria-hidden
+        className={cn(
+          "absolute start-0 flex h-5 w-5 items-center justify-center rounded-full border font-mono text-[10px] font-medium transition-colors",
+          first ? "top-0" : "top-5",
+          active
+            ? "border-primary bg-primary text-white"
+            : "border-border bg-card text-muted-foreground"
+        )}
+      >
+        {num}
+      </span>
+      <div className={cn("transition-opacity", !active && "opacity-55")}>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/* ── Rail index item ──────────────────────────────────────────────────
+   Jumps to a section and reports whether it still needs attention. */
+function RailItem({
+  href,
+  num,
+  label,
+  done,
+}: {
+  href: string
+  num: number
+  label: string
+  done: boolean
+}) {
+  return (
+    <a
+      href={href}
+      className="focus-ring group flex items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-accent"
+    >
+      <span
+        className={cn(
+          "flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[10px] font-medium transition-colors",
+          done
+            ? "border-[oklch(0.6_0.13_155)] bg-[oklch(0.6_0.13_155)] text-white"
+            : "border-border text-muted-foreground"
+        )}
+      >
+        {done ? <Icon name="check" size={11} strokeWidth={2.6} /> : num}
+      </span>
+      <span
+        className={cn(
+          "text-[13px] transition-colors",
+          done
+            ? "text-foreground"
+            : "text-muted-foreground group-hover:text-foreground"
+        )}
+      >
+        {label}
+      </span>
+    </a>
+  )
+}
 
 /* ── Apply page ───────────────────────────────────────────────────── */
 export function ApplyPage() {
@@ -79,14 +184,12 @@ export function ApplyPage() {
   const [params] = useSearchParams()
   const preselectedCode = params.get("code") ?? ""
 
-  // const { data: qualTypes = [] } = useQualificationTypes()
   const { data: departments = [] } = useDepartments()
   const {
     mutate: submit,
     isPending,
     isSuccess,
     data: submitData,
-    // error: submitError,
   } = useSubmitApplication()
 
   // Capture resolved label names at submission time for the success card
@@ -121,8 +224,17 @@ export function ApplyPage() {
     },
   })
 
-  const selectedDepartmentId =
-    form.watch("jobProfile.departmentId") || undefined
+  // Subscribe to just the fields the rail and the cascade depend on —
+  // a bare form.watch() re-renders the whole page on every keystroke.
+  const [wName, wPhone, wEmail, wDept, wCv] = form.watch([
+    "applicant.name",
+    "applicant.phone",
+    "applicant.email",
+    "jobProfile.departmentId",
+    "cvUrl",
+  ])
+
+  const selectedDepartmentId = wDept || undefined
   const selectedDepartment = departments.find(
     (d) => d.id === selectedDepartmentId
   )
@@ -131,6 +243,13 @@ export function ApplyPage() {
     useProfessionalGrades(selectedDepartmentId)
   const { data: generalSpecialties = [] } =
     useGeneralSpecialties(selectedDepartmentId)
+
+  // Live completion state for the rail index
+  const sectionDone = {
+    personal: Boolean(wName && wPhone && wEmail),
+    job: Boolean(wDept),
+    cv: Boolean(wCv),
+  }
 
   // Reset cascading selects when department changes
   const [prevDeptId, setPrevDeptId] = useState(selectedDepartmentId)
@@ -150,13 +269,13 @@ export function ApplyPage() {
   const onSubmit = (values: FormValues) => {
     const qualifications = values.qualificationTypeId
       ? [
-        {
-          qualificationTypeId: values.qualificationTypeId,
-          yearObtained: values.qualificationYear
-            ? parseInt(values.qualificationYear, 10)
-            : undefined,
-        },
-      ]
+          {
+            qualificationTypeId: values.qualificationTypeId,
+            yearObtained: values.qualificationYear
+              ? parseInt(values.qualificationYear, 10)
+              : undefined,
+          },
+        ]
       : []
 
     const dept = departments.find(
@@ -202,180 +321,129 @@ export function ApplyPage() {
       minute: "2-digit",
     })
 
+    const rows = [
+      submittedInfo?.name && { label: "الاسم", value: submittedInfo.name },
+      submittedInfo?.jobLabel && {
+        label: "الوظيفة",
+        value: submittedInfo.jobLabel,
+      },
+      submittedInfo?.specialtyLabel && {
+        label: "التخصص",
+        value: submittedInfo.specialtyLabel,
+      },
+      { label: "تاريخ الإرسال", value: submittedAt },
+    ].filter(Boolean) as { label: string; value: string }[]
+
     return (
-      <div
-        className="flex min-h-screen items-start justify-center bg-white px-4 py-10 dark:bg-background"
-        dir="rtl"
-      >
-        <div className="w-full max-w-[520px]">
-          <div className="mb-6 flex justify-center">
+      <div className="min-h-screen bg-background" dir="rtl">
+        <header className="border-b border-border bg-card">
+          <div className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-3.5 sm:px-8">
             <BrandLogo size={36} />
+            <ThemeToggle size={16} />
           </div>
-          <Card className="overflow-hidden border-0 shadow-none!">
-            <div className="px-8 pt-10 pb-6 text-center">
-              {/* Check circle */}
-              <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-100 bg-emerald-50 dark:border-emerald-900/40 dark:bg-emerald-950/40">
-                <Icon
-                  name="check"
-                  size={28}
-                  className="text-emerald-600 dark:text-emerald-400"
-                />
-              </div>
+        </header>
 
-              <h2 className="mb-1 text-[22px] font-bold">
-                تم إرسال طلبك بنجاح!
-              </h2>
-              <p className="mx-auto max-w-xs text-[13px] leading-relaxed text-muted-foreground">
-                سيتم مراجعة ملفك وعرضه على الشركات والمكاتب المناسبة قريباً
-              </p>
-
-              {/* Reference number box */}
-              <div className="mt-6 rounded-xl border border-primary/15 bg-primary/5 px-6 py-4">
-                <p className="mb-1 text-[11.5px] text-muted-foreground">
-                  رقمك المرجعي
-                </p>
-                <p className="text-[22px] font-bold tracking-wide text-primary">
-                  {submitData.referenceNumber ?? "—"}
-                </p>
-              </div>
-
-              {/* Status badge */}
-              <div className="mt-4 flex items-center justify-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-amber-400" />
-                <span className="text-[13px] font-medium text-amber-600">
-                  قيد المراجعة
-                </span>
-              </div>
+        <main className="mx-auto max-w-[560px] px-5 py-14 sm:px-8">
+          <div className="anim-pop rounded-xl border border-border bg-card p-7 elev-shadow sm:p-9">
+            <div className="flex items-center gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[oklch(0.96_0.04_155)] text-[oklch(0.5_0.13_155)] dark:bg-[oklch(0.28_0.05_155)] dark:text-[oklch(0.75_0.13_155)]">
+                <Icon name="check" size={18} strokeWidth={2.4} />
+              </span>
+              <h1 className="font-heading text-[22px] font-semibold text-foreground">
+                تم إرسال طلبك
+              </h1>
             </div>
 
-            {/* Details */}
-            <div className="mx-6 mb-2 border-t border-border" />
-            <div className="space-y-3 px-8 pb-4">
-              {submittedInfo?.name && (
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="text-muted-foreground">الاسم</span>
-                  <span className="font-semibold">{submittedInfo.name}</span>
-                </div>
-              )}
-              {submittedInfo?.jobLabel && (
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="text-muted-foreground">الوظيفة</span>
-                  <span className="font-semibold text-primary">
-                    {submittedInfo.jobLabel}
-                  </span>
-                </div>
-              )}
-              {submittedInfo?.specialtyLabel && (
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="text-muted-foreground">التخصص</span>
-                  <span className="font-semibold text-primary">
-                    {submittedInfo.specialtyLabel}
-                  </span>
-                </div>
-              )}
-              <div className="flex items-center justify-between text-[13px]">
-                <span className="text-muted-foreground">تاريخ الإرسال</span>
-                <span className="font-medium">{submittedAt}</span>
-              </div>
-            </div>
+            <p className="mt-4 text-[13.5px] leading-[2] text-muted-foreground">
+              سيراجع فريق الجهة ملفك ويعرضه على الشركات المناسبة. تصلك النتيجة
+              على بريدك ورقم جوالك.
+            </p>
 
-            {/* Info note */}
-            {/* <div className="mx-6 mb-5 rounded-lg bg-amber-50 border border-amber-100 px-4 py-3 text-[12.5px] text-amber-700 text-center">
-              📱 تم إرسال الرقم المرجعي على جوالك وبريدك الإلكتروني
-            </div> */}
-
-            {/* Actions */}
-            <div className="flex flex-col gap-3 px-6 pb-8">
-              {/* <Btn className="w-full" onClick={() => navigate("/careers")}>
-                <Icon name="search" size={15} /> تتبع حالة طلبي
-              </Btn> */}
-              <Btn
-                variant="outline"
-                className="w-full"
-                onClick={() => navigate("/")}
+            {/* The reference number is an identifier — treated as one */}
+            <div className="mt-7 rounded-lg border border-border bg-background p-5 text-center">
+              <p className="text-[12px] text-muted-foreground">رقمك المرجعي</p>
+              <p
+                className="mt-2 font-mono text-[26px] font-semibold tracking-[0.12em] text-primary"
+                dir="ltr"
               >
-                العودة للرئيسية
-              </Btn>
+                {submitData.referenceNumber ?? "—"}
+              </p>
+              <p className="mt-2.5 text-[11.5px] leading-[1.85] text-muted-foreground">
+                احفظ هذا الرقم — تحتاجه عند الاستفسار عن طلبك.
+              </p>
             </div>
-          </Card>
-        </div>
+
+            <div className="mt-6 flex items-center gap-2 text-[12.5px]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[oklch(0.75_0.14_75)]" />
+              <span className="font-medium text-[oklch(0.55_0.13_70)] dark:text-[oklch(0.8_0.13_75)]">
+                قيد المراجعة
+              </span>
+            </div>
+
+            <dl className="mt-6 border-t border-border">
+              {rows.map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-center justify-between gap-4 border-b border-border py-3 text-[13px]"
+                >
+                  <dt className="text-muted-foreground">{row.label}</dt>
+                  <dd className="text-end font-medium text-foreground">
+                    {row.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+
+            <Btn
+              variant="outline"
+              className="mt-7 h-11 w-full"
+              onClick={() => navigate("/")}
+            >
+              العودة للرئيسية
+            </Btn>
+          </div>
+        </main>
       </div>
     )
   }
 
   /* ── Form ───────────────────────────────────────────────────────── */
   return (
-    <div
-      className="min-h-screen bg-white dark:bg-background"
-      dir="rtl"
-    >
-      <div className="mx-auto max-w-[860px] px-6 py-10">
-        {/* Header */}
-        <div className="mb-8 flex items-center justify-between border-b border-border pb-5">
+    <div className="min-h-screen bg-background" dir="rtl">
+      {/* ── Header ─────────────────────────────────────────────────── */}
+      <header className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-3.5 sm:px-8">
           <BrandLogo size={36} />
-          <div className="text-[13px] font-medium text-muted-foreground">
-            منصة التوظيف
-          </div>
+          <ThemeToggle size={16} />
         </div>
+      </header>
 
-        {/* Page title */}
-        <div className="mb-8 text-center">
-          {/* <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl  text-primary">
-            <Icon name="userPlus" size={28} />
-          </div> */}
-          <h1 className="text-[26px] font-bold">
-            تسجيل <span className="text-primary">طلب</span> جديد
-          </h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">
-            أكمل بياناتك في خطوات بسيطة — بدون تعقيدات
-          </p>
-        </div>
-
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            {/* ── Company card ────────────────────────────────────── */}
-            <Card className="space-y-5 border-0 p-6 shadow-none!">
-              <SectionHeading
-                icon="building2"
-                title="معلومات الطلب"
-                subtitle="أدخل كود الشركة للمتابعة"
-              />
-              <FormField
-                control={form.control}
-                name="hiringCompanyCode"
-                render={({ field }) => (
-                  <FormItem className="max-w-sm">
-                    <FormLabel required>كود الشركة</FormLabel>
-                    <FormControl>
-                      <DInput placeholder="مثال: DHUM2024" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </Card>
-
-            <Separator />
-
-            {/* ── Personal info card ──────────────────────────────── */}
-            <Card className="space-y-5 border-0 p-6 shadow-none!">
-              <SectionHeading
-                icon="user"
-                title="البيانات الشخصية"
-                subtitle="معلومات أساسية للتواصل"
-              />
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)}>
+          <div className="mx-auto grid max-w-[1120px] grid-cols-1 gap-10 px-5 py-10 sm:px-8 lg:grid-cols-[290px_1fr] lg:gap-14 lg:py-14">
+            {/* ── Rail: the code, then where you are ──────────────── */}
+            <aside className="lg:sticky lg:top-10 lg:self-start">
+              {/* The code gates the whole application, so it leads */}
+              <div className="rounded-xl border border-border bg-card p-5">
                 <FormField
                   control={form.control}
-                  name="applicant.name"
+                  name="hiringCompanyCode"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel required>الاسم الكامل</FormLabel>
+                      <FormLabel required className="font-heading font-semibold">
+                        كود جهة التوظيف
+                      </FormLabel>
                       <FormControl>
-                        <DInput
-                          icon={<Icon name="user" size={14} />}
-                          placeholder="أدخل اسمك الكامل"
+                        <input
                           {...field}
+                          onChange={(e) =>
+                            field.onChange(e.target.value.toUpperCase())
+                          }
+                          placeholder="DHUM2024"
+                          autoComplete="off"
+                          spellCheck={false}
+                          dir="ltr"
+                          className="focus-ring mt-1 h-12 w-full rounded-md border border-input bg-background px-3 text-center font-mono text-[17px] font-medium tracking-[0.16em] text-foreground uppercase transition-shadow placeholder:font-normal placeholder:text-muted-foreground/50"
                         />
                       </FormControl>
                       <FormMessage />
@@ -383,14 +451,353 @@ export function ApplyPage() {
                   )}
                 />
 
+                {preselectedCode && (
+                  <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-[oklch(0.5_0.13_155)] dark:text-[oklch(0.72_0.13_155)]">
+                    <Icon name="check" size={12} strokeWidth={2.6} />
+                    وصلك الكود مع الرابط
+                  </p>
+                )}
+              </div>
+
+              <nav className="mt-6" aria-label="أقسام النموذج">
+                <p className="mb-2 px-2 font-heading text-[12px] font-semibold text-muted-foreground">
+                  ثلاثة أقسام
+                </p>
+                <RailItem
+                  href="#personal"
+                  num={1}
+                  label="البيانات الشخصية"
+                  done={sectionDone.personal}
+                />
+                <RailItem
+                  href="#job"
+                  num={2}
+                  label="التصنيف الوظيفي"
+                  done={sectionDone.job}
+                />
+                <RailItem
+                  href="#cv"
+                  num={3}
+                  label="السيرة الذاتية"
+                  done={sectionDone.cv}
+                />
+                <p className="mt-3 px-2 text-[11.5px] leading-[1.9] text-muted-foreground">
+                  لا يلزم إنشاء حساب.
+                </p>
+              </nav>
+            </aside>
+
+            {/* ── Form column ─────────────────────────────────────── */}
+            <div>
+              <div className="mb-9">
+                <h1 className="font-heading text-[27px] leading-[1.35] font-semibold text-foreground sm:text-[30px]">
+                  طلب تقديم جديد
+                </h1>
+                <p className="mt-2 text-[13.5px] leading-[1.9] text-muted-foreground">
+                  البيانات المعلّمة بـ{" "}
+                  <span className="text-primary">*</span> مطلوبة. البقية تساعد
+                  الشركات في العثور عليك.
+                </p>
+              </div>
+
+              {/* ── 1. Personal ─────────────────────────────────── */}
+              <FormSection
+                id="personal"
+                num={1}
+                title="البيانات الشخصية"
+                hint="كيف تتواصل الجهة معك."
+              >
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <FormField
+                    control={form.control}
+                    name="applicant.name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel required>الاسم الكامل</FormLabel>
+                        <FormControl>
+                          <DInput
+                            icon={<Icon name="user" size={14} />}
+                            placeholder="أدخل اسمك الكامل"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="applicant.phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel required>رقم الجوال</FormLabel>
+                        <FormControl>
+                          <PhoneInput
+                            value={field.value}
+                            onChange={field.onChange}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="applicant.email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel required>البريد الإلكتروني</FormLabel>
+                        <FormControl>
+                          <DInput
+                            icon={<Icon name="mail" size={14} />}
+                            type="email"
+                            placeholder="example@email.com"
+                            {...field}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="applicant.nationality"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>الجنسية</FormLabel>
+                        <FormControl>
+                          <Combobox
+                            value={field.value ?? ""}
+                            onChange={field.onChange}
+                            options={NATIONALITIES}
+                            placeholder="اختر الجنسية"
+                            searchPlaceholder="ابحث عن جنسية…"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="applicant.dateOfBirth"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>تاريخ الميلاد</FormLabel>
+                        <FormControl>
+                          <Popover>
+                            <PopoverTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  className={cn(
+                                    "focus-ring flex h-11 w-full cursor-pointer items-center gap-2 rounded-md border border-input bg-card px-3 text-[13.5px] transition-colors",
+                                    field.value
+                                      ? "text-foreground"
+                                      : "text-muted-foreground"
+                                  )}
+                                />
+                              }
+                            >
+                              <CalendarIcon
+                                size={14}
+                                className="shrink-0 text-muted-foreground"
+                              />
+                              {field.value
+                                ? format(new Date(field.value), "dd/MM/yyyy")
+                                : "اختر تاريخ الميلاد"}
+                            </PopoverTrigger>
+                            <PopoverPopup align="start">
+                              <Calendar
+                                mode="single"
+                                captionLayout="dropdown"
+                                startMonth={new Date(1950, 0)}
+                                endMonth={new Date()}
+                                selected={
+                                  field.value
+                                    ? new Date(field.value)
+                                    : undefined
+                                }
+                                defaultMonth={
+                                  field.value
+                                    ? new Date(field.value)
+                                    : undefined
+                                }
+                                onSelect={(d) =>
+                                  field.onChange(
+                                    d ? format(d, "yyyy-MM-dd") : ""
+                                  )
+                                }
+                              />
+                            </PopoverPopup>
+                          </Popover>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="applicant.gender"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>الجنس</FormLabel>
+                        <FormControl>
+                          <div className="flex h-11 items-center rounded-md border border-input bg-card p-1">
+                            {(["male", "female"] as const).map((val, i) => (
+                              <Fragment key={val}>
+                                {i === 1 && (
+                                  <div className="mx-1 h-9 w-px shrink-0 bg-border" />
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => field.onChange(val)}
+                                  className={cn(
+                                    "h-full flex-1 cursor-pointer rounded-sm text-[13px] font-medium transition-colors",
+                                    field.value === val
+                                      ? "bg-primary text-white"
+                                      : "text-muted-foreground hover:bg-accent"
+                                  )}
+                                >
+                                  {val === "male" ? "ذكر" : "أنثى"}
+                                </button>
+                              </Fragment>
+                            ))}
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </FormSection>
+
+              {/* ── 2. Job classification ───────────────────────── */}
+              <FormSection
+                id="job"
+                num={2}
+                title="التصنيف الوظيفي"
+                hint="اختر القطاع أولاً — تتحدد بقية الخيارات على أساسه."
+              >
+                <div className="max-w-[420px]">
+                  <ChainStep num={1} active first>
+                    <FormField
+                      control={form.control}
+                      name="jobProfile.departmentId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>القطاع</FormLabel>
+                          <FormControl>
+                            <DSelect
+                              value={field.value ?? ""}
+                              onChange={field.onChange}
+                              placeholder="اختر القطاع"
+                              options={departments.map((d) => ({
+                                value: d.id,
+                                label: d.name,
+                              }))}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </ChainStep>
+
+                  {hasExtraSpecialties && (
+                    <div className="anim-chain">
+                      <ChainStep num={2} active={Boolean(selectedDepartmentId)}>
+                        <FormField
+                          control={form.control}
+                          name="jobProfile.professionalGradeId"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>الدرجة المهنية</FormLabel>
+                              <FormControl>
+                                <DSelect
+                                  value={field.value ?? ""}
+                                  onChange={field.onChange}
+                                  placeholder="اختر الدرجة"
+                                  disabled={!selectedDepartmentId}
+                                  options={professionalGrades.map((g) => ({
+                                    value: g.id,
+                                    label: g.name,
+                                  }))}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </ChainStep>
+
+                      <ChainStep num={3} active={Boolean(selectedDepartmentId)}>
+                        <FormField
+                          control={form.control}
+                          name="jobProfile.generalSpecialtyId"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>التخصص العام</FormLabel>
+                              <FormControl>
+                                <DSelect
+                                  value={field.value ?? ""}
+                                  onChange={field.onChange}
+                                  placeholder="اختر التخصص"
+                                  disabled={!selectedDepartmentId}
+                                  options={generalSpecialties.map((s) => ({
+                                    value: s.id,
+                                    label: s.name,
+                                  }))}
+                                />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </ChainStep>
+                    </div>
+                  )}
+                </div>
+
                 <FormField
                   control={form.control}
-                  name="applicant.phone"
+                  name="jobProfile.additionalInfo"
+                  render={({ field }) => (
+                    <FormItem className="mt-7">
+                      <FormLabel>معلومات إضافية</FormLabel>
+                      <FormControl>
+                        <DTextarea
+                          {...field}
+                          rows={3}
+                          placeholder="شهادات، مهارات، أو أي شيء تريد أن تعرفه الجهة عنك."
+                          className="min-h-0 resize-none"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </FormSection>
+
+              {/* ── 3. CV ───────────────────────────────────────── */}
+              <FormSection
+                id="cv"
+                num={3}
+                title="السيرة الذاتية"
+                hint="PDF أو Word، حتى 10 ميجابايت."
+              >
+                <FormField
+                  control={form.control}
+                  name="cvUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel required>رقم الجوال</FormLabel>
                       <FormControl>
-                        <PhoneInput
+                        <CvUpload
                           value={field.value}
                           onChange={field.onChange}
                         />
@@ -399,413 +806,36 @@ export function ApplyPage() {
                     </FormItem>
                   )}
                 />
+              </FormSection>
 
-                <FormField
-                  control={form.control}
-                  name="applicant.email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel required>البريد الإلكتروني</FormLabel>
-                      <FormControl>
-                        <DInput
-                          icon={<Icon name="mail" size={14} />}
-                          type="email"
-                          placeholder="example@email.com"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+              {/* ── Submit ──────────────────────────────────────── */}
+              <div className="mt-9 border-t border-border pt-7">
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="focus-ring flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-primary px-10 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                >
+                  {isPending ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      جاري الإرسال…
+                    </>
+                  ) : (
+                    <>
+                      إرسال الطلب
+                      <Icon name="chevLeft" size={14} />
+                    </>
                   )}
-                />
+                </button>
 
-                <FormField
-                  control={form.control}
-                  name="applicant.nationality"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>الجنسية</FormLabel>
-                      <FormControl>
-                        <Combobox
-                          value={field.value ?? ""}
-                          onChange={field.onChange}
-                          options={NATIONALITIES}
-                          placeholder="اختر الجنسية"
-                          searchPlaceholder="ابحث عن جنسية…"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="applicant.dateOfBirth"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>تاريخ الميلاد</FormLabel>
-                      <FormControl>
-                        <Popover>
-                          <PopoverTrigger
-                            render={
-                              <button
-                                type="button"
-                                className={cn(
-                                  "focus-ring flex h-11 w-full items-center gap-2 rounded-md border border-input bg-card px-3 text-[13.5px] transition-colors",
-                                  field.value
-                                    ? "text-foreground"
-                                    : "text-muted-foreground"
-                                )}
-                              />
-                            }
-                          >
-                            <CalendarIcon
-                              size={14}
-                              className="shrink-0 text-muted-foreground"
-                            />
-                            {field.value
-                              ? format(new Date(field.value), "dd/MM/yyyy")
-                              : "اختر تاريخ الميلاد"}
-                          </PopoverTrigger>
-                          <PopoverPopup align="start">
-                            <Calendar
-                              mode="single"
-                              captionLayout="dropdown"
-                              startMonth={new Date(1950, 0)}
-                              endMonth={new Date()}
-                              selected={
-                                field.value ? new Date(field.value) : undefined
-                              }
-                              defaultMonth={
-                                field.value ? new Date(field.value) : undefined
-                              }
-                              onSelect={(d) =>
-                                field.onChange(d ? format(d, "yyyy-MM-dd") : "")
-                              }
-                            />
-                          </PopoverPopup>
-                        </Popover>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="applicant.gender"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>الجنس</FormLabel>
-                      <FormControl>
-                        <div className="flex h-11 items-center rounded-md border border-input bg-card p-1">
-                          {(["male", "female"] as const).map((val, i) => (
-                            <>
-                              {i === 1 && (
-                                <div key="sep" className="mx-1 h-9 w-px shrink-0 bg-border" />
-                              )}
-                              <button
-                                key={val}
-                                type="button"
-                                onClick={() => field.onChange(val)}
-                                className={`h-full flex-1 rounded-sm text-[13px] font-medium transition-colors ${field.value === val
-                                  ? "bg-primary text-white"
-                                  : "text-muted-foreground hover:bg-accent"
-                                  }`}
-                              >
-                                {val === "male" ? "ذكر" : "أنثى"}
-                              </button>
-                            </>
-                          ))}
-                        </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* <FormField
-                  control={form.control}
-                  name="qualificationTypeId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>أعلى مؤهل علمي</FormLabel>
-                      <FormControl>
-                        <NativeSelect
-                          value={field.value ?? ""}
-                          onChange={field.onChange}
-                          placeholder="اختر المؤهل"
-                          options={qualTypes.map((q) => ({
-                            value: q.id,
-                            label: q.name,
-                          }))}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                /> */}
-
-                {/* <FormField
-                  control={form.control}
-                  name="qualificationYear"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>سنة الحصول على المؤهل</FormLabel>
-                      <FormControl>
-                        <NativeSelect
-                          value={field.value ?? ""}
-                          onChange={field.onChange}
-                          placeholder="مثال: 2018"
-                          options={QUALIFICATION_YEARS}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                /> */}
+                <p className="mt-4 text-[12px] leading-[1.9] text-muted-foreground">
+                  © {new Date().getFullYear()} منصة ضم — نظام التوظيف
+                </p>
               </div>
-            </Card>
-
-            <Separator />
-
-            {/* ── Job profile card ────────────────────────────────── */}
-            <Card className="space-y-5 border-0 p-6 !shadow-none">
-              <SectionHeading
-                icon="briefcase"
-                title="بيانات الوظيفة المطلوبة"
-                subtitle="حدد قطاعك ودرجتك وتخصصك بدقة"
-              />
-
-              {/* Cascading selects row */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {/* Department */}
-                <FormField
-                  control={form.control}
-                  name="jobProfile.departmentId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        <span className="me-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-white">
-                          1
-                        </span>
-                        القطاع
-                      </FormLabel>
-                      <FormControl>
-                        <DSelect
-                          value={field.value ?? ""}
-                          onChange={field.onChange}
-                          placeholder="اختر القطاع"
-                          options={departments.map((d) => ({
-                            value: d.id,
-                            label: d.name,
-                          }))}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {/* Professional grade & general specialty — only for departments with extra specialties */}
-                {hasExtraSpecialties && (
-                  <>
-                    <FormField
-                      control={form.control}
-                      name="jobProfile.professionalGradeId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            <span className="me-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-white">
-                              2
-                            </span>
-                            الدرجة المهنية
-                          </FormLabel>
-                          <FormControl>
-                            <DSelect
-                              value={field.value ?? ""}
-                              onChange={field.onChange}
-                              placeholder="اختر الدرجة"
-                              disabled={!selectedDepartmentId}
-                              options={professionalGrades.map((g) => ({
-                                value: g.id,
-                                label: g.name,
-                              }))}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    {/* General specialty */}
-                    <FormField
-                      control={form.control}
-                      name="jobProfile.generalSpecialtyId"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            <span className="me-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[11px] text-white">
-                              3
-                            </span>
-                            التخصص العام
-                          </FormLabel>
-                          <FormControl>
-                            <DSelect
-                              value={field.value ?? ""}
-                              onChange={field.onChange}
-                              placeholder="اختر التخصص"
-                              disabled={!selectedDepartmentId}
-                              options={generalSpecialties.map((s) => ({
-                                value: s.id,
-                                label: s.name,
-                              }))}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </>
-                )}
-              </div>
-
-              {/* Years of experience */}
-              {/* <FormField
-                control={form.control}
-                name="jobProfile.yearsOfExperience"
-                render={({ field }) => (
-                  <FormItem className="max-w-sm">
-                    <FormLabel>سنوات الخبرة</FormLabel>
-                    <FormControl>
-                      <NativeSelect
-                        value={field.value ?? ""}
-                        onChange={field.onChange}
-                        placeholder="اختر سنوات الخبرة"
-                        options={YEARS_OF_EXPERIENCE}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              /> */}
-
-              {/* Additional info */}
-              <FormField
-                control={form.control}
-                name="jobProfile.additionalInfo"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>أخرى (معلومات إضافية اختيارية)</FormLabel>
-                    <FormControl>
-                      <DTextarea
-                        {...field}
-                        rows={3}
-                        placeholder="أي معلومات إضافية تود إضافتها مثل شهادات، مهارات، أو ملاحظات خاصة..."
-                        className="min-h-0 resize-none"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </Card>
-
-            <Separator />
-
-            {/* ── CV Upload card ───────────────────────────────────── */}
-            <Card className="space-y-5 border-0 p-6 shadow-none!">
-              <SectionHeading
-                icon="upload"
-                title="السيرة الذاتية"
-                subtitle="ارفع ملف سيرتك الذاتية"
-              />
-              <FormField
-                control={form.control}
-                name="cvUrl"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <CvUpload value={field.value} onChange={field.onChange} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            </Card>
-
-            {/* ── Terms & errors ───────────────────────────────────── */}
-            {/* <div className="space-y-3">
-              <FormField
-                control={form.control}
-                name="agreedToTerms"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormControl>
-                      <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-[13px]">
-                        <input
-                          type="checkbox"
-                          checked={field.value}
-                          onChange={(e) => field.onChange(e.target.checked)}
-                          className="h-4 w-4 accent-primary"
-                        />
-                        <span>
-                          أوافق على{" "}
-                          <span className="text-primary underline">
-                            سياسة الخصوصية وشروط الاستخدام
-                          </span>
-                          . وأقر بصحة جميع البيانات المدخلة
-                        </span>
-                      </label>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              {submitError && (
-                <div className="flex items-center gap-2 rounded-md border border-[oklch(0.9_0.05_25)] bg-[oklch(0.97_0.03_25)] px-3 py-2 text-[12.5px] text-[oklch(0.5_0.15_25)]">
-                  <Icon name="info" size={13} />
-                  {submitError instanceof Error
-                    ? submitError.message
-                    : "حدث خطأ غير متوقع، يرجى المحاولة مجدداً."}
-                </div>
-              )}
-            </div> */}
-
-            {/* ── Actions ──────────────────────────────────────────── */}
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              <Btn
-                type="submit"
-                disabled={isPending}
-                size="lg"
-                className="h-11 px-10"
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    جاري الإرسال…
-                  </>
-                ) : (
-                  <>
-                    إرسال الطلب <Icon name="chevLeft" size={14} />
-                  </>
-                )}
-              </Btn>
-              {/* <div className="flex items-center gap-4 text-[12px] text-muted-foreground">
-                <span>🔒 بياناتك محفوظة</span>
-                <span>✨ مجاني تماماً</span>
-                <span>✓ لا يلزم إنشاء حساب</span>
-              </div> */}
             </div>
-          </form>
-        </Form>
-
-        <div className="mt-8 border-t border-border pt-6 text-center text-[11.5px] text-muted-foreground">
-          © {new Date().getFullYear()} جميع الحقوق محفوظة — منصة التوظيف
-        </div>
-      </div>
+          </div>
+        </form>
+      </Form>
     </div>
   )
 }
