@@ -269,13 +269,13 @@ export function ApplyPage() {
   const onSubmit = (values: FormValues) => {
     const qualifications = values.qualificationTypeId
       ? [
-          {
-            qualificationTypeId: values.qualificationTypeId,
-            yearObtained: values.qualificationYear
-              ? parseInt(values.qualificationYear, 10)
-              : undefined,
-          },
-        ]
+        {
+          qualificationTypeId: values.qualificationTypeId,
+          yearObtained: values.qualificationYear
+            ? parseInt(values.qualificationYear, 10)
+            : undefined,
+        },
+      ]
       : []
 
     const dept = departments.find(
@@ -451,12 +451,12 @@ export function ApplyPage() {
                   )}
                 />
 
-                {preselectedCode && (
+                {/* {preselectedCode && (
                   <p className="mt-3 flex items-center gap-1.5 text-[11.5px] text-[oklch(0.5_0.13_155)] dark:text-[oklch(0.72_0.13_155)]">
                     <Icon name="check" size={12} strokeWidth={2.6} />
                     وصلك الكود مع الرابط
                   </p>
-                )}
+                )} */}
               </div>
 
               <nav className="mt-6" aria-label="أقسام النموذج">
