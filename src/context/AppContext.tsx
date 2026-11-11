@@ -7,14 +7,20 @@ export type Portal = 'admin' | 'hiring' | 'client';
 
 type Role = 'super_admin' | 'company_user' | 'client_company_user';
 
-// Role is implied by which portal (auth instance) the session belongs to.
-const ROLE_BY_PORTAL: Record<Portal, Role> = {
-  admin: 'super_admin',
-  hiring: 'company_user',
-  client: 'client_company_user',
-};
+// The backend has two auth instances: /auth/admin (super admins) and
+// /auth/company (hiring + client company users). Each login page still says
+// which portal it is via the `x-portal` header, and the backend rejects a
+// hiring account on the client page and vice versa.
+type AuthInstance = 'admin' | 'company';
 
-const ALL_PORTALS: Portal[] = ['admin', 'hiring', 'client'];
+const instanceFor = (portal: Portal): AuthInstance => (portal === 'admin' ? 'admin' : 'company');
+
+const ALL_INSTANCES: AuthInstance[] = ['admin', 'company'];
+
+function roleFor(instance: AuthInstance, u: Record<string, unknown>): Role {
+  if (instance === 'admin') return 'super_admin';
+  return u.companyType === 'client' ? 'client_company_user' : 'company_user';
+}
 
 export interface AuthUser {
   id: string;
@@ -138,34 +144,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authLoading, setAuthLoading]   = useState(true);
   const [applications, setApplications] = useState<Application[]>(SEED_APPLICATIONS);
   const [viewing, setViewing]           = useState<Application | null>(null);
-  // Which portal the current session belongs to — needed for sign-out.
-  const portalRef = useRef<Portal | null>(null);
+  // Which auth instance the current session belongs to — needed for sign-out.
+  const instanceRef = useRef<AuthInstance | null>(null);
 
   useEffect(() => {
-    // On load we don't know which portal the user belongs to, so probe all
-    // three get-session endpoints in parallel; each reads only its own cookie.
+    // On load we don't know which instance the user belongs to, so probe both
+    // get-session endpoints in parallel; each reads only its own cookie.
     Promise.allSettled(
-      ALL_PORTALS.map((p) => api.get(`/auth/${p}/get-session`)),
+      ALL_INSTANCES.map((i) => api.get(`/auth/${i}/get-session`)),
     )
       .then(async (results) => {
-        for (let i = 0; i < ALL_PORTALS.length; i++) {
-          const portal = ALL_PORTALS[i];
+        for (let i = 0; i < ALL_INSTANCES.length; i++) {
+          const instance = ALL_INSTANCES[i];
           const result = results[i];
           if (result.status !== 'fulfilled') continue;
           const u = result.value.data?.user;
           if (!u) continue;
 
-          const role = ROLE_BY_PORTAL[portal];
+          const role = roleFor(instance, u);
           try {
             const company = await fetchCompanyInfo(
               role,
               u.hiringCompanyId ?? null,
               u.clientCompanyId ?? null,
             );
-            portalRef.current = portal;
+            instanceRef.current = instance;
             setUser(toAuthUser(u, role, company));
           } catch {
-            await api.post(`/auth/${portal}/sign-out`).catch(() => {});
+            await api.post(`/auth/${instance}/sign-out`).catch(() => {});
           }
           return;
         }
@@ -175,19 +181,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (portal: Portal, email: string, password: string, rememberMe = false) => {
-    const res = await api.post(`/auth/${portal}/sign-in/email`, { email, password, rememberMe });
+    const instance = instanceFor(portal);
+    const res = await api.post(
+      `/auth/${instance}/sign-in/email`,
+      { email, password, rememberMe },
+      { headers: { 'x-portal': portal } },
+    );
     const u = res.data.user;
-    const role = ROLE_BY_PORTAL[portal];
+    const role = roleFor(instance, u);
     try {
       const company = await fetchCompanyInfo(
         role,
         u.hiringCompanyId ?? null,
         u.clientCompanyId ?? null,
       );
-      portalRef.current = portal;
+      instanceRef.current = instance;
       setUser(toAuthUser(u, role, company));
     } catch (err) {
-      await api.post(`/auth/${portal}/sign-out`).catch(() => {});
+      await api.post(`/auth/${instance}/sign-out`).catch(() => {});
       throw err;
     }
   };
@@ -209,9 +220,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = async () => {
-    const portal = portalRef.current ?? 'hiring';
-    await api.post(`/auth/${portal}/sign-out`);
-    portalRef.current = null;
+    const instance = instanceRef.current ?? 'company';
+    await api.post(`/auth/${instance}/sign-out`);
+    instanceRef.current = null;
     setUser(null);
   };
 

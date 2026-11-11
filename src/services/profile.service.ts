@@ -30,7 +30,7 @@ export const profileService = {
     return res.data.data;
   },
 
-  async updateMe(body: { name?: string; image?: string | null; newPassword?: string }): Promise<ProfileData> {
+  async updateMe(body: { name?: string; image?: string | null; currentPassword?: string; newPassword?: string }): Promise<ProfileData> {
     const res = await api.patch<ApiResponse<ProfileData>>('/profile/me', body);
     return res.data.data;
   },

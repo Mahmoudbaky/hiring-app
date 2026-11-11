@@ -15,7 +15,7 @@ export function useMyCompany() {
 export function useUpdateProfile(onSuccess?: () => void) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name?: string; image?: string | null; newPassword?: string }) => profileService.updateMe(body),
+    mutationFn: (body: { name?: string; image?: string | null; currentPassword?: string; newPassword?: string }) => profileService.updateMe(body),
     onSuccess: () => { qc.invalidateQueries({ queryKey: PROFILE_QUERY_KEY }); onSuccess?.(); },
   });
 }

@@ -165,6 +165,8 @@ function PersonalTab() {
 
   const [name, setName] = useState(user?.name ?? "")
   const [imageUrl, setImageUrl] = useState<string | null>(user?.image ?? null)
+  const [currentPassword, setCurrentPassword] = useState("")
+  const [showCurrentPw, setShowCurrentPw] = useState(false)
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
   const [showNewPw, setShowNewPw] = useState(false)
@@ -182,6 +184,10 @@ function PersonalTab() {
     setPwError("")
 
     if (newPassword || confirmPassword) {
+      if (!currentPassword) {
+        setPwError("يرجى إدخال كلمة المرور الحالية")
+        return
+      }
       if (newPassword.length < 8) {
         setPwError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
         return
@@ -195,7 +201,15 @@ function PersonalTab() {
     updateProfile({
       name: name.trim() || undefined,
       image: imageUrl,
+      currentPassword: newPassword ? currentPassword : undefined,
       newPassword: newPassword || undefined,
+    }, {
+      onSuccess: () => {
+        setCurrentPassword("")
+        setNewPassword("")
+        setConfirmPassword("")
+      },
+      onError: (err) => setPwError(err.message),
     })
   }
 
@@ -240,6 +254,26 @@ function PersonalTab() {
           {/* Password change */}
           <div className="border-t border-[var(--border)] pt-4">
             <p className="mb-3 text-[13px] font-medium">تغيير كلمة المرور</p>
+            <div className="mb-3 space-y-1.5">
+              <DLabel>كلمة المرور الحالية</DLabel>
+              <div className="relative">
+                <DInput
+                  type={showCurrentPw ? "text" : "password"}
+                  placeholder="مطلوبة فقط عند تغيير كلمة المرور"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  autoComplete="current-password"
+                  className="pe-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPw(v => !v)}
+                  className="absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                >
+                  <Icon name="eye" size={14} />
+                </button>
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <DLabel>كلمة المرور الجديدة</DLabel>
