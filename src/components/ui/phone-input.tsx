@@ -6,7 +6,7 @@ import RPNInput, {
 import flags from "react-phone-number-input/flags"
 import ar from "react-phone-number-input/locale/ar.json"
 import { cn } from "@/lib/utils"
-import { Icon } from "@/components/icons"
+import { Check, ChevronDown, Search } from "lucide-react"
 
 interface PhoneInputProps {
   value: string
@@ -28,8 +28,26 @@ export function PhoneInput({
       defaultCountry="SA"
       addInternationalOption={false}
       countryOptionsOrder={[
-        "SA", "AE", "KW", "QA", "BH", "OM", "JO", "EG", "IQ", "LB", "SY",
-        "YE", "LY", "TN", "DZ", "MA", "SD", "PS", "|", "...",
+        "SA",
+        "AE",
+        "KW",
+        "QA",
+        "BH",
+        "OM",
+        "JO",
+        "EG",
+        "IQ",
+        "LB",
+        "SY",
+        "YE",
+        "LY",
+        "TN",
+        "DZ",
+        "MA",
+        "SD",
+        "PS",
+        "|",
+        "...",
       ]}
       flags={flags}
       labels={ar}
@@ -41,10 +59,10 @@ export function PhoneInput({
       countrySelectComponent={CountrySelect}
       numberInputProps={{
         className:
-          "h-full min-w-0 flex-1 bg-transparent px-3 text-[13.5px] text-foreground placeholder:text-muted-foreground outline-none",
+          "h-full min-w-0 flex-1 bg-transparent px-4 text-sm text-foreground placeholder:text-muted-foreground outline-none",
       }}
       className={cn(
-        "flex h-11 w-full items-center rounded-md border border-input bg-card transition-shadow focus-within:ring-2 focus-within:ring-ring",
+        "flex h-[50px] w-full items-center rounded-lg border border-input bg-card transition-shadow focus-within:border-primary/60 focus-within:ring-3 focus-within:ring-ring/40",
         disabled && "pointer-events-none opacity-50",
         className
       )}
@@ -115,11 +133,11 @@ function CountrySelect({
   const q = query.trim().toLowerCase()
   const filtered = q
     ? countries.filter(
-      (c) =>
-        c.label.includes(query) ||
-        getCountryCallingCode(c.value).includes(q) ||
-        c.value.toLowerCase().includes(q)
-    )
+        (c) =>
+          c.label.includes(query) ||
+          getCountryCallingCode(c.value).includes(q) ||
+          c.value.toLowerCase().includes(q)
+      )
     : countries
 
   const selected = countries.find((c) => c.value === value)
@@ -130,16 +148,18 @@ function CountrySelect({
         type="button"
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
-        className="focus-ring flex h-full items-center gap-1.5 rounded-s-md px-3 text-[13px] transition-colors hover:bg-accent disabled:pointer-events-none"
+        className="flex h-full items-center gap-1.5 rounded-s-lg px-3 text-[13px] transition-colors outline-none hover:bg-accent focus-visible:bg-accent disabled:pointer-events-none"
       >
-        {selected && <FlagIcon country={selected.value} label={selected.label} />}
+        {selected && (
+          <FlagIcon country={selected.value} label={selected.label} />
+        )}
         <span dir="ltr" className="font-medium text-foreground">
           {selected ? `+${getCountryCallingCode(selected.value)}` : ""}
         </span>
-        <Icon
-          name="chevDown"
-          size={12}
+        <ChevronDown
+          aria-hidden="true"
           className={cn(
+            "size-3.5",
             "text-muted-foreground transition-transform",
             open && "rotate-180"
           )}
@@ -147,13 +167,12 @@ function CountrySelect({
       </button>
 
       {open && (
-        <div className="absolute start-0 z-30 mt-1 w-64 overflow-hidden rounded-md border border-border bg-card shadow-lg anim-pop">
+        <div className="absolute start-0 z-30 mt-1 w-64 animate-in overflow-hidden rounded-xl border border-border bg-popover shadow-lg fade-in-0 zoom-in-95">
           <div className="border-b border-border p-2">
             <div className="relative">
-              <Icon
-                name="search"
-                size={13}
-                className="pointer-events-none absolute inset-y-0 start-2.5 my-auto text-muted-foreground"
+              <Search
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 start-2.5 my-auto size-3.5 text-muted-foreground"
               />
               <input
                 ref={inputRef}
@@ -190,7 +209,10 @@ function CountrySelect({
                     +{getCountryCallingCode(c.value)}
                   </span>
                   {c.value === value && (
-                    <Icon name="check" size={13} className="text-primary" />
+                    <Check
+                      className="size-3.5 text-primary"
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               ))

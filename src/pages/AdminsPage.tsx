@@ -1,51 +1,84 @@
 import { useState } from "react"
+import { Loader2, Plus, Trash2 } from "lucide-react"
 import { useApp } from "@/context/AppContext"
-import { PageHeader, Btn, DInput, DLabel, Th, Td } from "@/components/shell"
-import { DDialog } from "@/components/ui/ddialog"
-import { Icon } from "@/components/icons"
 import {
   useAdmins,
   useCreateAdmin,
-  useFreezeAdmin,
   useDeleteAdmin,
+  useFreezeAdmin,
 } from "@/hooks/useSettings"
+import { Avatar } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { PageHeader } from "@/components/common/page-header"
+import { SearchField } from "@/components/common/search-field"
+import { ConfirmDialog } from "@/components/common/confirm-dialog"
+import { ActiveDot } from "@/components/common/status-badge"
+import { FormField } from "@/components/common/form-section"
+import { PasswordInput } from "@/components/layout/auth-layout"
 import type { AdminUser } from "@/types/api"
+
+const EMPTY = { name: "", email: "", password: "" }
 
 export function AdminsPage() {
   const { user: me } = useApp()
-
   const { data: admins = [], isLoading } = useAdmins()
   const { mutate: freeze, isPending: isFreezing } = useFreezeAdmin()
   const { mutate: deleteAdmin, isPending: isDeleting } = useDeleteAdmin()
 
   const [search, setSearch] = useState("")
-
-  const emptyForm = { name: "", email: "", password: "" }
   const [createOpen, setCreateOpen] = useState(false)
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(EMPTY)
   const [formError, setFormError] = useState("")
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
+
   const { mutate: create, isPending: isCreating } = useCreateAdmin(() => {
     setCreateOpen(false)
-    setForm(emptyForm)
+    setForm(EMPTY)
     setFormError("")
   })
 
-  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null)
-
-  function openCreate() {
-    setForm(emptyForm)
+  const openCreate = () => {
+    setForm(EMPTY)
     setFormError("")
     setCreateOpen(true)
   }
 
-  function submitCreate(e: React.FormEvent) {
+  const submitCreate = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) { setFormError("الاسم مطلوب"); return }
-    if (!form.email.trim()) { setFormError("البريد الإلكتروني مطلوب"); return }
-    if (form.password.length < 8) { setFormError("كلمة المرور يجب أن تكون 8 أحرف على الأقل"); return }
+    if (!form.name.trim()) return setFormError("الاسم مطلوب")
+    if (!form.email.trim()) return setFormError("البريد الإلكتروني مطلوب")
+    if (form.password.length < 8)
+      return setFormError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
     create(
-      { name: form.name.trim(), email: form.email.trim(), password: form.password },
-      { onError: (err) => setFormError(err instanceof Error ? err.message : "تعذّر إنشاء المشرف") }
+      {
+        name: form.name.trim(),
+        email: form.email.trim(),
+        password: form.password,
+      },
+      {
+        onError: (err) =>
+          setFormError(
+            err instanceof Error ? err.message : "تعذّر إنشاء المشرف"
+          ),
+      }
     )
   }
 
@@ -58,207 +91,215 @@ export function AdminsPage() {
   )
 
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="shield"
         title="المشرفون"
-        desc="إدارة حسابات المشرفين العامين"
+        description="إدارة حسابات المشرفين العامين"
+        actions={
+          <Button onClick={openCreate}>
+            <Plus />
+            إضافة مشرف
+          </Button>
+        }
       />
 
-      <div className="card-shadow rounded-xl border border-border bg-card p-5">
-        {/* toolbar */}
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <span className="pointer-events-none absolute inset-y-0 inset-e-3 flex items-center text-muted-foreground">
-              <Icon name="search" size={14} />
-            </span>
-            <DInput
-              placeholder="بحث بالاسم أو البريد…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pe-9"
-            />
-          </div>
-          <Btn size="sm" onClick={openCreate}>
-            <Icon name="userPlus" size={14} />
-            إضافة مشرف
-          </Btn>
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="border-b border-border/70 px-5 py-[18px]">
+          <SearchField
+            containerClassName="max-w-[420px]"
+            value={search}
+            onValueChange={setSearch}
+            placeholder="بحث بالاسم أو البريد…"
+          />
         </div>
 
-        {/* table */}
-        <div className="overflow-hidden rounded-xl border border-border">
-          <table className="w-full text-start">
-            <thead>
-              <tr>
-                <Th>الاسم</Th>
-                <Th>البريد الإلكتروني</Th>
-                <Th>الحالة</Th>
-                <Th>تاريخ الإنشاء</Th>
-                <Th className="w-[100px]">إجراءات</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <Td colSpan={5} className="py-10 text-center text-muted-foreground">
-                    جاري التحميل…
-                  </Td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <Td colSpan={5} className="py-10 text-center text-muted-foreground">
-                    لا يوجد مشرفون
-                  </Td>
-                </tr>
-              ) : (
-                filtered.map((a) => {
-                  const isSelf = a.id === me?.id
-                  return (
-                    <tr key={a.id} className={a.isFrozen ? "opacity-50" : ""}>
-                      <Td className="font-medium">
-                        <span>{a.name}</span>
+        <Table className="min-w-[760px]">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>الاسم</TableHead>
+              <TableHead>البريد الإلكتروني</TableHead>
+              <TableHead>الحالة</TableHead>
+              <TableHead>تاريخ الإنشاء</TableHead>
+              <TableHead className="text-end">إجراءات</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={5} className="py-14 text-center">
+                  <Loader2
+                    className="mx-auto size-6 animate-spin text-primary"
+                    aria-label="جاري التحميل"
+                  />
+                </TableCell>
+              </TableRow>
+            ) : filtered.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={5}
+                  className="py-14 text-center text-muted-foreground"
+                >
+                  لا يوجد مشرفون
+                </TableCell>
+              </TableRow>
+            ) : (
+              filtered.map((a) => {
+                const isSelf = a.id === me?.id
+                return (
+                  <TableRow
+                    key={a.id}
+                    className="border-t border-b-0 border-border/70"
+                  >
+                    <TableCell>
+                      <div className="flex items-center gap-3">
+                        <Avatar name={a.name} tone="navy" />
+                        <span className="text-sm font-extrabold">{a.name}</span>
                         {isSelf && (
-                          <span className="ms-2 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-600 dark:bg-violet-900/30 dark:text-violet-400">
+                          <Badge
+                            tone="brand"
+                            className="px-2 py-0.5 text-[11px]"
+                          >
                             أنت
-                          </span>
+                          </Badge>
                         )}
-                        {a.isFrozen && (
-                          <span className="ms-2 inline-flex items-center rounded-full bg-orange-100 px-1.5 py-0.5 text-[11px] font-medium text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">
-                            مجمّد
-                          </span>
-                        )}
-                      </Td>
-                      <Td className="text-muted-foreground">{a.email}</Td>
-                      <Td>
-                        {a.isFrozen ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[12px] font-medium text-orange-600 dark:bg-orange-900/30 dark:text-orange-400">
-                            <Icon name="ban" size={11} /> مجمّد
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[12px] font-medium text-green-700 dark:bg-green-900/30 dark:text-green-400">
-                            <Icon name="check" size={11} /> نشط
-                          </span>
-                        )}
-                      </Td>
-                      <Td className="text-muted-foreground">
-                        {new Date(a.createdAt).toLocaleDateString("ar-SA", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
-                      </Td>
-                      <Td>
-                        <div className="flex items-center gap-1">
-                          {!isSelf && (
-                            <button
-                              onClick={() => freeze({ id: a.id, isFrozen: !a.isFrozen })}
-                              disabled={isFreezing}
-                              className={`rounded p-1.5 transition-colors ${a.isFrozen ? "text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20" : "text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20"}`}
-                              title={a.isFrozen ? "إلغاء التجميد" : "تجميد الحساب"}
-                            >
-                              <Icon name={a.isFrozen ? "check" : "ban"} size={14} />
-                            </button>
-                          )}
-                          {!isSelf && (
-                            <button
-                              onClick={() => setDeleteTarget(a)}
-                              className="rounded p-1.5 text-destructive transition-colors hover:bg-red-50 dark:hover:bg-red-900/20"
-                              title="حذف المشرف"
-                            >
-                              <Icon name="trash" size={14} />
-                            </button>
-                          )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <span dir="ltr">{a.email}</span>
+                    </TableCell>
+                    <TableCell>
+                      <ActiveDot active={!a.isFrozen} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
+                      {new Date(a.createdAt).toLocaleDateString("ar-SA", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      {!isSelf && (
+                        <div className="flex justify-end gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={isFreezing}
+                            onClick={() =>
+                              freeze({ id: a.id, isFrozen: !a.isFrozen })
+                            }
+                          >
+                            {a.isFrozen ? "إلغاء التجميد" : "تجميد الحساب"}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-destructive-foreground"
+                            aria-label={`حذف ${a.name}`}
+                            onClick={() => setDeleteTarget(a)}
+                          >
+                            <Trash2 />
+                          </Button>
                         </div>
-                      </Td>
-                    </tr>
-                  )
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* create admin dialog */}
-      <DDialog open={createOpen} onClose={() => setCreateOpen(false)} size="md">
-        <form onSubmit={submitCreate}>
-          <div className="border-b border-border p-5">
-            <h2 className="text-[16px] font-semibold">إضافة مشرف جديد</h2>
-          </div>
-          <div className="space-y-4 p-5">
-            {formError && (
-              <p className="text-[13px] text-destructive">{formError}</p>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
             )}
-            <div className="space-y-1.5">
-              <DLabel required>الاسم الكامل</DLabel>
-              <DInput
+          </TableBody>
+        </Table>
+      </section>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <form
+            onSubmit={submitCreate}
+            noValidate
+            className="flex flex-col gap-5"
+          >
+            <DialogHeader>
+              <DialogTitle>إضافة مشرف</DialogTitle>
+              <DialogDescription>
+                سيتمكن المشرف من إدارة جميع الشركات والطلبات.
+              </DialogDescription>
+            </DialogHeader>
+            {formError && (
+              <p
+                role="alert"
+                className="tone-rose rounded-xl border px-4 py-2.5 text-[13px] font-bold"
+              >
+                {formError}
+              </p>
+            )}
+            <FormField label="الاسم الكامل" htmlFor="a-name" required>
+              <Input
+                id="a-name"
                 placeholder="مثال: أحمد محمد"
                 value={form.name}
-                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, name: e.target.value }))
+                }
               />
-            </div>
-            <div className="space-y-1.5">
-              <DLabel required>البريد الإلكتروني</DLabel>
-              <DInput
+            </FormField>
+            <FormField label="البريد الإلكتروني" htmlFor="a-email" required>
+              <Input
+                id="a-email"
                 type="email"
+                dir="ltr"
+                className="text-end"
                 placeholder="admin@example.com"
                 value={form.email}
-                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <DLabel required>كلمة المرور</DLabel>
-              <DInput
-                type="password"
-                placeholder="8 أحرف على الأقل"
-                value={form.password}
-                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-border p-4">
-            <Btn type="button" variant="outline" size="sm" onClick={() => setCreateOpen(false)}>
-              إلغاء
-            </Btn>
-            <Btn type="submit" size="sm" disabled={isCreating}>
-              {isCreating ? "جاري الإنشاء…" : "إنشاء المشرف"}
-            </Btn>
-          </div>
-        </form>
-      </DDialog>
-
-      {/* delete confirm dialog */}
-      <DDialog open={!!deleteTarget} onClose={() => setDeleteTarget(null)} size="sm">
-        {deleteTarget && (
-          <>
-            <div className="border-b border-border p-5">
-              <h2 className="text-[16px] font-semibold">تأكيد الحذف</h2>
-            </div>
-            <div className="p-5 text-[14px]">
-              هل أنت متأكد من حذف المشرف{" "}
-              <span className="font-semibold">{deleteTarget.name}</span>؟ لا يمكن
-              التراجع عن هذا الإجراء.
-            </div>
-            <div className="flex justify-end gap-2 border-t border-border p-4">
-              <Btn variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
-                إلغاء
-              </Btn>
-              <Btn
-                size="sm"
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                disabled={isDeleting}
-                onClick={() =>
-                  deleteAdmin(deleteTarget.id, {
-                    onSuccess: () => setDeleteTarget(null),
-                  })
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, email: e.target.value }))
                 }
+              />
+            </FormField>
+            <FormField label="كلمة المرور" htmlFor="a-password" required>
+              <PasswordInput
+                id="a-password"
+                autoComplete="new-password"
+                placeholder="8 أحرف على الأقل"
+                className="h-[50px] bg-card text-sm"
+                value={form.password}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, password: e.target.value }))
+                }
+              />
+            </FormField>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setCreateOpen(false)}
               >
-                {isDeleting ? "جاري الحذف…" : "حذف"}
-              </Btn>
-            </div>
+                إلغاء
+              </Button>
+              <Button type="submit" disabled={isCreating}>
+                {isCreating && <Loader2 className="animate-spin" />}
+                {isCreating ? "جاري الإنشاء…" : "إضافة المشرف"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        description={
+          <>
+            هل أنت متأكد من حذف المشرف «{deleteTarget?.name}»؟ لا يمكن التراجع
+            عن هذا الإجراء.
           </>
-        )}
-      </DDialog>
+        }
+        pending={isDeleting}
+        onConfirm={() =>
+          deleteTarget &&
+          deleteAdmin(deleteTarget.id, {
+            onSuccess: () => setDeleteTarget(null),
+          })
+        }
+      />
     </div>
   )
 }

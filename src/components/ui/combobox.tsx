@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
-import { Icon } from "@/components/icons"
+import { Check, ChevronDown } from "lucide-react"
 
 export interface ComboboxOption {
   value: string
@@ -59,7 +59,7 @@ export function Combobox({
           setOpen((v) => !v)
           setQuery("")
         }}
-        className="focus-ring h-10 w-full rounded-md border border-input bg-card px-3 text-[13.5px] flex items-center justify-between"
+        className="flex h-[50px] w-full items-center justify-between rounded-lg border border-input bg-card px-4 text-sm outline-none focus-visible:border-primary/60 focus-visible:ring-3 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span
           className={cn(
@@ -68,25 +68,32 @@ export function Combobox({
           )}
         >
           {selected?.icon}
-          <span className="truncate">{selected ? selected.label : placeholder}</span>
+          <span className="truncate">
+            {selected ? selected.label : placeholder}
+          </span>
         </span>
-        <Icon name="chevDown" size={14} className="text-muted-foreground shrink-0" />
+        <ChevronDown
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden="true"
+        />
       </button>
 
       {open && (
-        <div className="absolute z-30 mt-1 right-0 left-0 bg-card border border-border rounded-md shadow-md py-1 anim-pop flex flex-col">
+        <div className="absolute inset-x-0 z-30 mt-1 flex animate-in flex-col rounded-xl border border-border bg-popover p-1 shadow-lg fade-in-0 zoom-in-95">
           <div className="px-2 pt-1 pb-1">
             <input
               ref={inputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder}
-              className="focus-ring h-8 w-full rounded border border-input bg-background px-2 text-[13px] outline-none"
+              className="h-9 w-full rounded-lg border border-input bg-background px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             />
           </div>
           <div className="max-h-52 overflow-y-auto">
             {filtered.length === 0 ? (
-              <p className="px-3 py-2 text-[13px] text-muted-foreground">لا توجد نتائج</p>
+              <p className="px-3 py-2 text-[13px] text-muted-foreground">
+                لا توجد نتائج
+              </p>
             ) : (
               filtered.map((o) => (
                 <button
@@ -98,8 +105,8 @@ export function Combobox({
                     setQuery("")
                   }}
                   className={cn(
-                    "w-full text-start px-3 py-2 text-[13.5px] hover:bg-accent flex items-center justify-between",
-                    o.value === value && "bg-accent",
+                    "flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-start text-sm hover:bg-accent",
+                    o.value === value && "bg-accent"
                   )}
                 >
                   <span className="flex min-w-0 items-center gap-2">
@@ -107,7 +114,10 @@ export function Combobox({
                     <span className="truncate">{o.label}</span>
                   </span>
                   {o.value === value && (
-                    <Icon name="check" size={14} className="text-primary shrink-0" />
+                    <Check
+                      className="size-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
               ))

@@ -1,588 +1,90 @@
-import { useState, useMemo, useRef, useEffect } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { format } from "date-fns"
-import { CalendarIcon } from "lucide-react"
 import type { DateRange } from "react-day-picker"
-import { Calendar } from "@/components/ui/calendar"
-import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover"
 import {
-  useReactTable,
+  createColumnHelper,
+  flexRender,
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
-  flexRender,
-  createColumnHelper,
+  useReactTable,
   type RowSelectionState,
 } from "@tanstack/react-table"
-import * as XLSX from "xlsx"
+import {
+  CalendarIcon,
+  Download,
+  Eye,
+  FileText,
+  Loader2,
+  RotateCcw,
+} from "lucide-react"
+import { cn } from "@/lib/utils"
 import { useApp } from "@/context/AppContext"
 import {
+  fetchClientApplicantDetail,
   useClientApplicants,
-  useClientApplicantDetail,
   useUpdateClientStatus,
   type ClientApplicant,
   type ClientStatus,
 } from "@/hooks/useClientApplicants"
 import { useOpenCv } from "@/hooks/useOpenCv"
+import { useQueryClient } from "@tanstack/react-query"
 import { useToast } from "@/components/ui/toast"
-import { Icon } from "@/components/icons"
 import { Avatar } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
-import { Card } from "@/components/ui/card"
-import { DDialog } from "@/components/ui/ddialog"
-import { Btn, Th, Td, PageHeader } from "@/components/shell"
-import { DSelect } from "@/components/ui/dselect"
-import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverPopup, PopoverTrigger } from "@/components/ui/popover"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { PageHeader } from "@/components/common/page-header"
+import { SearchField } from "@/components/common/search-field"
+import { OptionSelect } from "@/components/common/option-select"
+import { StatusTrigger } from "@/components/common/status-badge"
+import { TablePagination } from "@/components/common/table-pagination"
+import { WelcomeBanner } from "@/components/common/welcome-banner"
+import { REQUEST_STATUS, REQUEST_STATUS_ORDER } from "@/lib/request-status"
+import {
+  genderLabel,
+  nationalityFlag,
+  relativeTime,
+} from "@/features/requests/utils"
+import { ApplicantSheet } from "@/features/client-applicants/applicant-sheet"
 
-/* ── Status metadata ─────────────────────────────────────────────── */
-const STATUS_META: Record<
-  ClientStatus,
-  {
-    label: string
-    tone:
-      | "sky"
-      | "amber"
-      | "emerald"
-      | "violet"
-      | "rose"
-      | "success"
-      | "neutral"
-  }
-> = {
-  new: { label: "جديد", tone: "sky" },
-  review: { label: "قيد المراجعة", tone: "amber" },
-  shortlisted: { label: "تم الترشيح", tone: "emerald" },
-  interview: { label: "موعد مقابلة", tone: "violet" },
-  rejected: { label: "مرفوض", tone: "rose" },
-  hired: { label: "تم التعيين", tone: "success" },
-}
-
-const STATUS_TRIGGER_COLOR: Record<ClientStatus, string> = {
-  new: "border-sky-200     bg-sky-50     text-sky-700",
-  review: "border-amber-200   bg-amber-50   text-amber-700",
-  shortlisted: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  interview: "border-violet-200  bg-violet-50  text-violet-700",
-  rejected: "border-rose-200    bg-rose-50    text-rose-700",
-  hired: "border-green-200   bg-green-50   text-green-700",
-}
-
-const STATUS_OPTIONS = (
-  Object.entries(STATUS_META) as [ClientStatus, { label: string }][]
-).map(([value, { label }]) => ({ value, label }))
-
-/* ── Helpers ─────────────────────────────────────────────────────── */
-function nationalityFlag(nat: string | null): string {
-  if (!nat) return ""
-  const n = nat.trim()
-  if (n.includes("مصر")) return "🇪🇬"
-  if (n.includes("سعودي") || n.includes("السعودية")) return "🇸🇦"
-  if (n.includes("إمارات") || n.includes("إماراتي")) return "🇦🇪"
-  if (n.includes("أردن") || n.includes("أردني")) return "🇯🇴"
-  if (n.includes("كويت") || n.includes("كويتي")) return "🇰🇼"
-  if (n.includes("يمن") || n.includes("يمني")) return "🇾🇪"
-  if (n.includes("عراق") || n.includes("عراقي")) return "🇮🇶"
-  if (n.includes("سوريا") || n.includes("سوري")) return "🇸🇾"
-  if (n.includes("لبنان") || n.includes("لبناني")) return "🇱🇧"
-  if (n.includes("مغرب") || n.includes("مغربي")) return "🇲🇦"
-  if (n.includes("تونس") || n.includes("تونسي")) return "🇹🇳"
-  if (n.includes("باكستان") || n.includes("باكستاني")) return "🇵🇰"
-  if (n.includes("الهند") || n.includes("هندي")) return "🇮🇳"
-  if (n.includes("سودان") || n.includes("سوداني")) return "🇸🇩"
-  if (n.includes("فلسطين") || n.includes("فلسطيني")) return "🇵🇸"
-  return ""
-}
-
-function relativeTime(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime()
-  const mins = Math.floor(diff / 60_000)
-  const hours = Math.floor(mins / 60)
-  const days = Math.floor(hours / 24)
-  const weeks = Math.floor(days / 7)
-  const months = Math.floor(days / 30)
-  if (mins < 1) return "الآن"
-  if (mins < 60) return `منذ ${mins} دقيقة`
-  if (hours < 24) return `منذ ${hours} ساعة`
-  if (days === 1) return "منذ يوم"
-  if (days < 7) return `منذ ${days} أيام`
-  if (weeks === 1) return "منذ أسبوع"
-  if (weeks < 5) return `منذ ${weeks} أسابيع`
-  if (months === 1) return "منذ شهر"
-  return `منذ ${months} أشهر`
-}
-
-/* ── Indeterminate checkbox ──────────────────────────────────────── */
-function IndeterminateCheckbox({
-  checked,
-  indeterminate,
-  onChange,
-}: {
-  checked?: boolean
-  indeterminate?: boolean
-  onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void
-}) {
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = !!indeterminate && !checked
-  }, [indeterminate, checked])
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      checked={checked}
-      onChange={onChange}
-      className="h-4 w-4 cursor-pointer rounded accent-primary"
-      onClick={(e) => e.stopPropagation()}
-    />
-  )
-}
-
-/* ── Filter select ───────────────────────────────────────────────── */
-function FilterSelect({
-  value,
-  onChange,
-  options,
-  placeholder,
-}: {
-  value: string
-  onChange: (v: string) => void
-  options: string[]
-  placeholder: string
-}) {
-  return (
-    <DSelect
-      value={value}
-      onChange={(v) => onChange(String(v))}
-      options={[
-        { value: "all", label: placeholder },
-        ...options.map((o) => ({ value: o, label: o })),
-      ]}
-      placeholder={placeholder}
-    />
-  )
-}
-
-/* ── Info item ───────────────────────────────────────────────────── */
-function InfoItem({
-  icon,
-  label,
-  value,
-}: {
-  icon: string
-  label: string
-  value: string
-}) {
-  return (
-    <div className="flex items-start gap-2">
-      <Icon
-        name={icon}
-        size={14}
-        className="mt-0.5 shrink-0 text-muted-foreground"
-      />
-      <div>
-        <div className="text-[11px] text-muted-foreground">{label}</div>
-        <div className="text-[13px] font-medium">{value || "—"}</div>
-      </div>
-    </div>
-  )
-}
-
-/* ── Section wrapper ─────────────────────────────────────────────── */
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="px-6 py-4">
-      <h3 className="mb-3 text-[11.5px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h3>
-      {children}
-    </div>
-  )
-}
-
-/* ── Stat card ───────────────────────────────────────────────────── */
-function StatCard({
-  label,
-  value,
-  active,
-  onClick,
-}: {
-  label: string
-  value: number
-  active?: boolean
-  onClick?: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "flex flex-col items-center gap-1 rounded-xl border px-4 py-3 text-center transition-all",
-        onClick && "cursor-pointer hover:shadow-sm",
-        active
-          ? "border-primary bg-primary/5 shadow-sm"
-          : "border-border bg-card hover:bg-accent/40"
-      )}
-    >
-      <span
-        className={cn(
-          "tabular text-[22px] leading-none font-bold",
-          active ? "text-primary" : "text-foreground"
-        )}
-      >
-        {value}
-      </span>
-      <span className="text-[11.5px] text-muted-foreground">{label}</span>
-    </button>
-  )
-}
-
-/* ── Company banner ──────────────────────────────────────────────── */
-function CompanyBanner({
-  stats,
-}: {
-  stats: { total: number; byStatus: Record<string, number> }
-}) {
-  const { user } = useApp()
-  if (!user) return null
-
-  const memberSince = user.companyCreatedAt
-    ? new Date(user.companyCreatedAt).toLocaleDateString("ar-SA", {
-        month: "long",
-        year: "numeric",
-      })
-    : null
-
-  const assignedCount = stats.byStatus.review ?? 0
-
-  return (
-    <div
-      className="relative mb-5 overflow-hidden rounded-2xl"
-      style={{
-        background:
-          "linear-gradient(135deg, #2d2777 0%, #1a1650 50%, #261e6e 100%)",
-      }}
-    >
-      <div
-        className="pointer-events-none absolute -top-16 -right-16 h-64 w-64 rounded-full opacity-20"
-        style={{
-          background: "radial-gradient(circle, #a78bfa, transparent 70%)",
-        }}
-      />
-      <div
-        className="pointer-events-none absolute -bottom-12 -left-12 h-48 w-48 rounded-full opacity-10"
-        style={{
-          background: "radial-gradient(circle, #818cf8, transparent 70%)",
-        }}
-      />
-
-      <div
-        className="relative flex flex-wrap items-center justify-between gap-5 px-7 py-5"
-        dir="rtl"
-      >
-        <div className="flex items-center gap-4">
-          <div
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-[22px] font-bold text-white"
-            style={{
-              background: "rgba(255,255,255,0.12)",
-              backdropFilter: "blur(6px)",
-            }}
-          >
-            {user.companyLogo ? (
-              <img
-                src={user.companyLogo}
-                alt=""
-                className="h-full w-full rounded-xl object-cover"
-              />
-            ) : (
-              (user.companyName ?? user.name).charAt(0)
-            )}
-          </div>
-          <div className="text-right">
-            <p className="mb-0.5 text-[11px] font-medium tracking-wide text-white/50">
-              مرحباً بك
-            </p>
-            <h2 className="text-[22px] leading-tight font-extrabold tracking-tight text-white">
-              {user.companyName ?? user.name}
-            </h2>
-            <div className="mt-2 flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-              {user.companyAddress && (
-                <span className="flex items-center gap-1 text-[11.5px] text-white/60">
-                  <Icon name="globe" size={11} />
-                  {user.companyAddress}
-                </span>
-              )}
-              {memberSince && (
-                <span className="flex items-center gap-1 text-[11.5px] text-white/60">
-                  <Icon name="calendar" size={11} />
-                  عضو منذ {memberSince}
-                </span>
-              )}
-              {user.companyPhone && (
-                <span className="flex items-center gap-1 text-[11.5px] text-white/60">
-                  <Icon name="phone" size={11} />
-                  {user.companyPhone}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {[
-            { label: "إجمالي المرشحين", value: stats.total },
-            { label: "قيد المراجعة", value: assignedCount },
-            { label: "تم التعيين", value: stats.byStatus.hired ?? 0 },
-          ].map((chip) => (
-            <div
-              key={chip.label}
-              className="flex flex-col items-center gap-0.5 rounded-xl px-4 py-3 text-center text-white"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.1)",
-              }}
-            >
-              <span className="tabular text-[18px] leading-none font-black">
-                {chip.value}
-              </span>
-              <span className="mt-1 text-[9px] font-medium tracking-wider uppercase opacity-60">
-                {chip.label}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
-
-/* ── Detail dialog ───────────────────────────────────────────────── */
-function ApplicantDetailDialog({
-  id,
-  onClose,
-  changeStatus,
-  isPending,
-}: {
-  id: string | null
-  onClose: () => void
-  changeStatus: (args: { id: string; status: ClientStatus }) => void
-  isPending: boolean
-}) {
-  const { data, isLoading } = useClientApplicantDetail(id)
-  const { openCv } = useOpenCv()
-
-  return (
-    <DDialog open={!!id} onClose={onClose} size="lg">
-      {isLoading || !data ? (
-        <div className="flex items-center justify-center p-16">
-          <svg
-            viewBox="0 0 24 24"
-            width="24"
-            height="24"
-            className="animate-spin text-primary"
-          >
-            <circle
-              cx="12"
-              cy="12"
-              r="10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeDasharray="40 60"
-            />
-          </svg>
-        </div>
-      ) : (
-        <>
-          {/* Header */}
-          <div className="flex items-start justify-between border-b border-border p-5">
-            <div className="flex items-center gap-3">
-              <Avatar name={data.name} size={46} />
-              <div>
-                <h2 className="text-[16px] font-bold">{data.name}</h2>
-                <p className="text-[12.5px] text-muted-foreground">
-                  {data.email}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              {data.clientStatus && (
-                <Badge tone={STATUS_META[data.clientStatus].tone}>
-                  {STATUS_META[data.clientStatus].label}
-                </Badge>
-              )}
-              <button
-                onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent"
-              >
-                <Icon name="x" size={16} />
-              </button>
-            </div>
-          </div>
-
-          <div className="max-h-[70vh] divide-y divide-border overflow-y-auto">
-            {/* Personal info */}
-            <Section title="البيانات الشخصية">
-              <div className="grid grid-cols-2 gap-4">
-                <InfoItem icon="phone" label="الجوال" value={data.phone} />
-                <InfoItem
-                  icon="user"
-                  label="الجنس"
-                  value={
-                    data.gender === "male"
-                      ? "ذكر"
-                      : data.gender === "female"
-                        ? "أنثى"
-                        : "—"
-                  }
-                />
-                <InfoItem
-                  icon="calendar"
-                  label="تاريخ الميلاد"
-                  value={data.dateOfBirth ?? "—"}
-                />
-                <InfoItem
-                  icon="globe"
-                  label="الجنسية"
-                  value={data.nationality ?? "—"}
-                />
-                <InfoItem
-                  icon="globe"
-                  label="مكان العمل الحالي"
-                  value={data.currentJobLocation ?? "—"}
-                />
-                <InfoItem
-                  icon="clock"
-                  label="تاريخ التسجيل"
-                  value={new Date(data.createdAt).toLocaleDateString("ar-SA")}
-                />
-              </div>
-            </Section>
-
-            {/* CV */}
-            {data.cvUrl && (
-              <Section title="السيرة الذاتية">
-                <button
-                  onClick={() => openCv(data.cvUrl!)}
-                  className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-[13px] transition-colors hover:bg-accent"
-                >
-                  <Icon name="pdf" size={15} />
-                  <span>فتح السيرة الذاتية</span>
-                  <Icon
-                    name="chevLeft"
-                    size={13}
-                    className="text-muted-foreground"
-                  />
-                </button>
-              </Section>
-            )}
-
-            {/* Qualifications */}
-            <Section title="المؤهلات الأكاديمية">
-              {data.qualifications.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground">
-                  لا توجد مؤهلات مسجلة
-                </p>
-              ) : (
-                <div className="space-y-2">
-                  {data.qualifications.map((q) => (
-                    <div
-                      key={q.id}
-                      className="flex items-center gap-3 rounded-lg border border-border px-4 py-3"
-                    >
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                        <Icon name="sparkles" size={16} />
-                      </div>
-                      <div>
-                        <div className="text-[13.5px] font-medium">
-                          {q.typeName ?? "مؤهل أكاديمي"}
-                        </div>
-                        <div className="text-[12px] text-muted-foreground">
-                          {[q.yearObtained, q.instituteName]
-                            .filter(Boolean)
-                            .join(" · ") || "—"}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Section>
-
-            {/* Status update */}
-            <Section title="تحديث الحالة">
-              <div className="flex flex-wrap items-center gap-2">
-                <DSelect
-                  value={data.clientStatus ?? "new"}
-                  onChange={(v) =>
-                    changeStatus({ id: data.id, status: v as ClientStatus })
-                  }
-                  options={STATUS_OPTIONS}
-                  disabled={isPending}
-                  className="w-[180px]"
-                  triggerClassName={
-                    data.clientStatus
-                      ? STATUS_TRIGGER_COLOR[data.clientStatus]
-                      : ""
-                  }
-                />
-                <Btn
-                  onClick={() =>
-                    changeStatus({ id: data.id, status: "shortlisted" })
-                  }
-                  disabled={isPending}
-                >
-                  <Icon name="check" size={14} /> ترشيح
-                </Btn>
-                <Btn
-                  variant="outline"
-                  onClick={() =>
-                    changeStatus({ id: data.id, status: "interview" })
-                  }
-                  disabled={isPending}
-                >
-                  <Icon name="calendar" size={14} /> مقابلة
-                </Btn>
-                <Btn
-                  variant="ghost"
-                  onClick={() =>
-                    changeStatus({ id: data.id, status: "rejected" })
-                  }
-                  disabled={isPending}
-                >
-                  <Icon name="x" size={14} className="text-destructive" />
-                  <span className="text-destructive">رفض</span>
-                </Btn>
-              </div>
-            </Section>
-
-            {/* Assignment notice */}
-            {data.assignedClientCompanyId && (
-              <div className="px-6 py-3">
-                <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-700">
-                  <Icon name="info" size={13} />
-                  هذا المرشح مُعيَّن لشركتك حالياً
-                </div>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </DDialog>
-  )
-}
-
-/* ── Column helper ───────────────────────────────────────────────── */
 const col = createColumnHelper<ClientApplicant>()
+const ALL = "all"
 
-/* ── Main page ───────────────────────────────────────────────────── */
+const SORTS = {
+  "date-desc": { label: "الأحدث أولاً", field: "date", dir: "desc" },
+  "date-asc": { label: "الأقدم أولاً", field: "date", dir: "asc" },
+  "name-asc": { label: "الاسم (أ ← ي)", field: "name", dir: "asc" },
+  "status-asc": { label: "الحالة", field: "status", dir: "asc" },
+} as const
+type SortKey = keyof typeof SORTS
+
 export function ClientApplicantsPage() {
   const toast = useToast()
-  // const { openCv } = useOpenCv()
-
+  const { user } = useApp()
+  const queryClient = useQueryClient()
+  const { openCv } = useOpenCv()
   const { data: applicants = [], isLoading } = useClientApplicants()
   const { mutate: changeStatus, isPending } = useUpdateClientStatus(
     () => toast({ title: "تم تغيير الحالة بنجاح", tone: "success" }),
@@ -591,255 +93,289 @@ export function ClientApplicantsPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [globalFilter, setGlobalFilter] = useState("")
-  const [statusFilter, setStatusFilter] = useState<ClientStatus | "all">("all")
-  const [genderFilter, setGenderFilter] = useState<"all" | "male" | "female">(
-    "all"
-  )
-  const [nationalityFilter, setNationalityFilter] = useState("all")
+  const [statusFilter, setStatusFilter] = useState<string>(ALL)
+  const [genderFilter, setGenderFilter] = useState<string>(ALL)
+  const [nationalityFilter, setNationalityFilter] = useState(ALL)
   const [dateRange, setDateRange] = useState<DateRange | undefined>()
-  const [sortField, setSortField] = useState<"date" | "name" | "status">("date")
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc")
+  const [sort, setSort] = useState<SortKey>("date-desc")
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({})
 
-  /* Derived options */
-  const uniqueNationalities = useMemo(
+  const nationalities = useMemo(
     () =>
       [
-        ...new Set(applicants.map((a) => a.nationality).filter(Boolean)),
-      ].sort() as string[],
+        ...new Set(
+          applicants.map((a) => a.nationality).filter(Boolean) as string[]
+        ),
+      ].sort((a, b) => a.localeCompare(b, "ar")),
     [applicants]
   )
 
-  /* Stats */
   const stats = useMemo(() => {
-    const total = applicants.length
     const byStatus = Object.fromEntries(
-      (Object.keys(STATUS_META) as ClientStatus[]).map((s) => [
+      REQUEST_STATUS_ORDER.map((s) => [
         s,
         applicants.filter((a) => a.clientStatus === s).length,
       ])
     ) as Record<ClientStatus, number>
-    return { total, byStatus }
+    return { total: applicants.length, byStatus }
   }, [applicants])
 
-  /* Pre-filter + sort */
   const preFiltered = useMemo(() => {
-    let data = applicants
-    if (statusFilter !== "all")
-      data = data.filter((a) => a.clientStatus === statusFilter)
-    if (genderFilter !== "all")
-      data = data.filter((a) => a.gender === genderFilter)
-    if (nationalityFilter !== "all")
-      data = data.filter((a) => a.nationality === nationalityFilter)
+    let data = applicants.filter(
+      (a) =>
+        (statusFilter === ALL || a.clientStatus === statusFilter) &&
+        (genderFilter === ALL || a.gender === genderFilter) &&
+        (nationalityFilter === ALL || a.nationality === nationalityFilter)
+    )
     if (dateRange?.from) {
       const from = dateRange.from.getTime()
-      const to = dateRange.to
-        ? dateRange.to.getTime() + 86399999
-        : from + 86399999
+      const to = (dateRange.to ?? dateRange.from).getTime() + 86_399_999
       data = data.filter((a) => {
         const t = new Date(a.createdAt).getTime()
         return t >= from && t <= to
       })
     }
-    data = [...data].sort((a, b) => {
-      let av = "",
-        bv = ""
-      if (sortField === "date") {
-        av = a.createdAt
-        bv = b.createdAt
-      } else if (sortField === "name") {
-        av = a.name
-        bv = b.name
-      } else {
-        av = a.clientStatus ?? ""
-        bv = b.clientStatus ?? ""
-      }
-      return sortDir === "asc" ? av.localeCompare(bv) : bv.localeCompare(av)
-    })
-    return data
+    const { field, dir } = SORTS[sort]
+    const key = (a: ClientApplicant) =>
+      field === "date"
+        ? a.createdAt
+        : field === "name"
+          ? a.name
+          : (a.clientStatus ?? "")
+    return [...data].sort(
+      (a, b) => (dir === "asc" ? 1 : -1) * key(a).localeCompare(key(b), "ar")
+    )
   }, [
     applicants,
     statusFilter,
     genderFilter,
     nationalityFilter,
     dateRange,
-    sortField,
-    sortDir,
+    sort,
   ])
 
-  const resetFilters = () => {
-    setGlobalFilter("")
-    setStatusFilter("all")
-    setGenderFilter("all")
-    setNationalityFilter("all")
-    setDateRange(undefined)
-    setSortField("date")
-    setSortDir("desc")
-    table.setPageIndex(0)
-  }
+  const myCompanyId = user?.clientCompanyId
 
-  /* Columns */
+  /** The list has no CV url, so reuse cached detail or fetch it. */
+  const openCvFor = useCallback(
+    async (id: string) => {
+      const cached = queryClient.getQueryData<{ cvUrl: string | null }>([
+        "client-applicant",
+        id,
+      ])
+      if (cached) {
+        if (cached.cvUrl) openCv(cached.cvUrl)
+        else toast({ title: "لا توجد سيرة ذاتية لهذا المرشح", tone: "info" })
+        return
+      }
+      // Open the tab synchronously (inside the click) so it isn't popup-blocked,
+      // then point it at the CV once the detail arrives.
+      const tab = window.open("about:blank", "_blank")
+      if (tab) tab.opener = null
+      try {
+        const detail = await queryClient.fetchQuery({
+          queryKey: ["client-applicant", id],
+          queryFn: () => fetchClientApplicantDetail(id),
+        })
+        if (detail.cvUrl && tab) tab.location.href = detail.cvUrl
+        else {
+          tab?.close()
+          if (!detail.cvUrl)
+            toast({ title: "لا توجد سيرة ذاتية لهذا المرشح", tone: "info" })
+        }
+      } catch {
+        tab?.close()
+        toast({ title: "تعذّر فتح السيرة الذاتية", tone: "error" })
+      }
+    },
+    [queryClient, openCv, toast]
+  )
+
   const columns = useMemo(
     () => [
-      /* Checkbox */
       col.display({
         id: "select",
         header: ({ table }) => (
-          <IndeterminateCheckbox
-            checked={table.getIsAllPageRowsSelected()}
-            indeterminate={table.getIsSomePageRowsSelected()}
-            onChange={table.getToggleAllPageRowsSelectedHandler()}
+          <Checkbox
+            aria-label="تحديد الكل"
+            checked={
+              table.getIsAllPageRowsSelected()
+                ? true
+                : table.getIsSomePageRowsSelected()
+                  ? "indeterminate"
+                  : false
+            }
+            onCheckedChange={(v) => table.toggleAllPageRowsSelected(v === true)}
           />
         ),
         cell: ({ row }) => (
-          <IndeterminateCheckbox
+          <Checkbox
+            aria-label={`تحديد ${row.original.name}`}
             checked={row.getIsSelected()}
-            indeterminate={row.getIsSomeSelected()}
-            onChange={row.getToggleSelectedHandler()}
+            onCheckedChange={(v) => row.toggleSelected(v === true)}
           />
         ),
       }),
-
-      /* Applicant */
       col.accessor("name", {
         header: "المرشح",
-        cell: (info) => {
-          const { name, nationality } = info.row.original
+        cell: ({ row }) => {
+          const { name, nationality } = row.original
           const flag = nationalityFlag(nationality)
           return (
-            <div className="flex items-center gap-2.5">
-              <Avatar name={name} size={36} />
-              <div>
-                <div className="flex items-center gap-1 text-[13px] leading-snug font-medium">
+            <div className="flex items-center gap-3">
+              <Avatar name={name} size={42} />
+              <div className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-1 text-sm font-extrabold whitespace-nowrap">
                   {name}
-                  {flag && <span className="text-[13px]">{flag}</span>}
-                </div>
-                {nationality && (
-                  <div className="text-[11px] text-muted-foreground">
-                    {nationality}
-                  </div>
-                )}
+                  {flag && <span aria-hidden="true">{flag}</span>}
+                </span>
+                <span className="text-[12.5px] text-muted-foreground">
+                  {nationality ?? "—"}
+                </span>
               </div>
             </div>
           )
         },
       }),
-
-      /* Email */
       col.accessor("email", {
         header: "البريد الإلكتروني",
         cell: (info) => (
-          <span className="text-[12.5px] text-muted-foreground">
+          <span dir="ltr" className="text-[13px]">
             {info.getValue()}
           </span>
         ),
       }),
-
-      /* Phone */
       col.accessor("phone", {
         header: "الجوال",
         cell: (info) => (
-          <span className="tabular text-[13px]">{info.getValue()}</span>
+          <span dir="ltr" className="text-[13px] text-muted-foreground">
+            {info.getValue()}
+          </span>
         ),
       }),
-
-      /* Gender */
       col.accessor("gender", {
         header: "الجنس",
-        cell: (info) => {
-          const g = info.getValue()
-          return g ? (
-            <Badge tone={g === "male" ? "sky" : "rose"}>
-              {g === "male" ? "ذكر" : "أنثى"}
-            </Badge>
-          ) : (
-            <span className="text-[12px] text-muted-foreground">—</span>
-          )
-        },
+        cell: (info) => (
+          <span className="text-[13.5px]">{genderLabel(info.getValue())}</span>
+        ),
       }),
-
-      /* Location */
       col.accessor("currentJobLocation", {
         header: "مكان العمل",
         cell: (info) => (
-          <span className="text-[13px]">{info.getValue() ?? "—"}</span>
+          <span className="text-[13.5px] whitespace-nowrap">
+            {info.getValue() ?? "—"}
+          </span>
         ),
       }),
-
-      /* Status */
       col.accessor("clientStatus", {
         header: "الحالة",
-        cell: (info) => {
-          const { id, clientStatus } = info.row.original
-          const triggerColor = clientStatus
-            ? STATUS_TRIGGER_COLOR[clientStatus]
-            : ""
+        cell: ({ row }) => {
+          const { id, clientStatus, name, assignedClientCompanyId } =
+            row.original
+          const status = clientStatus ?? "new"
+          const mine = !!myCompanyId && assignedClientCompanyId === myCompanyId
           return (
-            <DSelect
-              value={clientStatus ?? "new"}
-              onChange={(v) => changeStatus({ id, status: v as ClientStatus })}
-              options={STATUS_OPTIONS}
-              className="w-[140px]"
-              triggerClassName={triggerColor}
-            />
+            <div className="flex flex-col items-start gap-1.5">
+              <DropdownMenu dir="rtl">
+                <DropdownMenuTrigger asChild>
+                  <StatusTrigger
+                    status={status}
+                    aria-label={`تغيير حالة ${name}`}
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuRadioGroup
+                    value={status}
+                    onValueChange={(v) =>
+                      changeStatus({ id, status: v as ClientStatus })
+                    }
+                  >
+                    {REQUEST_STATUS_ORDER.map((s) => (
+                      <DropdownMenuRadioItem key={s} value={s}>
+                        {REQUEST_STATUS[s].label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {mine && (
+                <span className="text-[11.5px] font-bold whitespace-nowrap text-brand-soft-foreground">
+                  مُعيَّن لشركتك
+                </span>
+              )}
+            </div>
           )
         },
       }),
-
-      /* Date */
       col.accessor("createdAt", {
         header: "تاريخ التسجيل",
         cell: (info) => {
           const v = info.getValue()
           return (
-            <div>
-              <div className="text-[12.5px] font-medium">
-                {new Date(v).toLocaleDateString("ar-SA", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </div>
-              <div className="text-[11px] text-muted-foreground">
-                {relativeTime(v)}
-              </div>
-            </div>
+            <time
+              dateTime={v}
+              title={new Date(v).toLocaleDateString("ar-SA", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+              })}
+              className="text-[13px] whitespace-nowrap text-muted-foreground"
+            >
+              {relativeTime(v)}
+            </time>
           )
         },
       }),
-
-      /* Actions */
       col.display({
         id: "actions",
-        header: "الإجراءات",
+        header: () => <span className="block text-end">الإجراءات</span>,
         cell: ({ row }) => (
-          <div className="flex items-center gap-0.5">
-            <Btn
-              variant="ghost"
-              size="iconSm"
-              title="عرض التفاصيل"
-              onClick={() => setSelectedId(row.original.id)}
-            >
-              <Icon name="eye" size={14} />
-            </Btn>
+          <div className="flex justify-end gap-0.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="عرض التفاصيل"
+                  onClick={() => setSelectedId(row.original.id)}
+                >
+                  <Eye />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>عرض التفاصيل</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="فتح السيرة الذاتية"
+                  className="text-destructive-foreground"
+                  onClick={() => openCvFor(row.original.id)}
+                >
+                  <FileText />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>فتح السيرة الذاتية</TooltipContent>
+            </Tooltip>
           </div>
         ),
       }),
     ],
-    [changeStatus]
+    [changeStatus, myCompanyId, openCvFor]
   )
 
-  /* Table instance */
   const table = useReactTable({
     data: preFiltered,
     columns,
     state: { globalFilter, rowSelection },
     onGlobalFilterChange: setGlobalFilter,
     onRowSelectionChange: setRowSelection,
+    getRowId: (r) => r.id,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     getPaginationRowModel: getPaginationRowModel(),
-    globalFilterFn: (row, _colId, value) => {
+    globalFilterFn: (row, _col, value) => {
       const s = String(value).toLowerCase()
       const { name, email, phone } = row.original
       return (
@@ -852,189 +388,138 @@ export function ClientApplicantsPage() {
     enableRowSelection: true,
   })
 
-  /* Excel export */
-  const exportToExcel = () => {
+  const onFilter =
+    <T,>(setter: (v: T) => void) =>
+    (v: T) => {
+      setter(v)
+      table.setPageIndex(0)
+    }
+
+  const resetFilters = () => {
+    setGlobalFilter("")
+    setStatusFilter(ALL)
+    setGenderFilter(ALL)
+    setNationalityFilter(ALL)
+    setDateRange(undefined)
+    setSort("date-desc")
+    table.setPageIndex(0)
+  }
+
+  const exportToExcel = async () => {
+    const XLSX = await import("xlsx")
     const rows =
       Object.keys(rowSelection).length > 0
         ? table.getSelectedRowModel().rows
         : table.getFilteredRowModel().rows
-    const sheetData = rows.map(({ original: a }) => ({
+    const sheet = rows.map(({ original: a }) => ({
       الاسم: a.name,
       "البريد الإلكتروني": a.email,
       الجوال: a.phone,
-      الجنس: a.gender === "male" ? "ذكر" : a.gender === "female" ? "أنثى" : "",
+      الجنس: a.gender ? genderLabel(a.gender) : "",
       الجنسية: a.nationality ?? "",
       "مكان العمل": a.currentJobLocation ?? "",
-      الحالة: a.clientStatus ? STATUS_META[a.clientStatus].label : "—",
+      الحالة: a.clientStatus ? REQUEST_STATUS[a.clientStatus].label : "—",
       "تاريخ التسجيل": new Date(a.createdAt).toLocaleDateString("ar-SA"),
     }))
-    const ws = XLSX.utils.json_to_sheet(sheetData)
     const wb = XLSX.utils.book_new()
-    XLSX.utils.book_append_sheet(wb, ws, "المرشحون")
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(sheet),
+      "المرشحون"
+    )
     XLSX.writeFile(wb, "client-applicants.xlsx")
   }
 
   const selectedCount = Object.keys(rowSelection).length
   const filteredCount = table.getFilteredRowModel().rows.length
   const { pageIndex, pageSize } = table.getState().pagination
-  const pageCount = table.getPageCount()
   const hasActiveFilters =
     globalFilter !== "" ||
-    statusFilter !== "all" ||
-    genderFilter !== "all" ||
-    nationalityFilter !== "all" ||
+    statusFilter !== ALL ||
+    genderFilter !== ALL ||
+    nationalityFilter !== ALL ||
     !!dateRange?.from
 
+  const memberSince = user?.companyCreatedAt
+    ? new Date(user.companyCreatedAt).toLocaleDateString("ar-SA", {
+        month: "long",
+        year: "numeric",
+      })
+    : null
+
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="users"
         title="قاعدة المرشحين"
-        desc="تصفح جميع المرشحين في النظام وتتبع حالة كل مرشح"
+        description="استعرض قاعدة المرشحين المشتركة واختر من يناسب احتياجات شركتك"
+        actions={
+          <Button
+            variant="outline"
+            onClick={exportToExcel}
+            disabled={!applicants.length}
+          >
+            <Download />
+            {selectedCount > 0
+              ? `تصدير Excel (${selectedCount})`
+              : "تصدير Excel"}
+          </Button>
+        }
       />
 
-      <CompanyBanner stats={stats} />
-
-      {/* Stat cards */}
-      {!isLoading && applicants.length > 0 && (
-        <div className="mb-4 grid grid-cols-4 gap-3 md:grid-cols-8">
-          <StatCard
-            label="الإجمالي"
-            value={stats.total}
-            active={statusFilter === "all"}
-            onClick={() => {
-              setStatusFilter("all")
-              table.setPageIndex(0)
-            }}
-          />
-          {(
-            Object.entries(STATUS_META) as [ClientStatus, { label: string }][]
-          ).map(([key, meta]) => (
-            <StatCard
-              key={key}
-              label={meta.label}
-              value={stats.byStatus[key] ?? 0}
-              active={statusFilter === key}
-              onClick={() => {
-                setStatusFilter(key)
-                table.setPageIndex(0)
-              }}
-            />
-          ))}
-        </div>
+      {user && (
+        <WelcomeBanner
+          title={user.companyName ?? user.name}
+          subtitle={memberSince ? `عضو منذ ${memberSince}` : undefined}
+          stats={[
+            { label: "إجمالي المرشحين", value: stats.total },
+            { label: "قيد المراجعة", value: stats.byStatus.review },
+            { label: "تم التعيين", value: stats.byStatus.hired },
+          ]}
+        />
       )}
 
-      <Card className="overflow-hidden">
-        {/* Row 1: Search + export + reset + count */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
-          <div className="relative min-w-[220px] flex-1">
-            <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground">
-              <Icon name="search" size={14} />
-            </span>
-            <input
-              type="text"
-              value={globalFilter}
-              onChange={(e) => {
-                setGlobalFilter(e.target.value)
-                table.setPageIndex(0)
-              }}
-              placeholder="بحث بالاسم أو البريد أو الجوال…"
-              className="h-9 w-full rounded-md border border-input bg-card ps-3 pe-9 text-[13px] text-foreground placeholder:text-muted-foreground focus:ring-1 focus:ring-primary focus:outline-none"
-            />
-          </div>
-          <Btn variant="outline" size="sm" onClick={exportToExcel}>
-            <Icon name="download" size={13} /> Excel
-          </Btn>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="flex h-9 items-center gap-1.5 rounded-md border border-border bg-card px-3 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
-              <Icon name="x" size={13} /> إعادة تعيين
-            </button>
-          )}
-          <span className="tabular me-auto text-[12.5px] text-muted-foreground">
-            {filteredCount} مرشح
-          </span>
-        </div>
-
-        {/* Row 2: Sort */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-5 py-2">
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
-            <Icon name="sort" size={13} /> ترتيب:
-          </span>
-          {(
-            [
-              { key: "date", label: "التاريخ" },
-              { key: "name", label: "الاسم" },
-              { key: "status", label: "الحالة" },
-            ] as { key: typeof sortField; label: string }[]
-          ).map(({ key, label }) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                if (sortField === key)
-                  setSortDir((d) => (d === "asc" ? "desc" : "asc"))
-                else {
-                  setSortField(key)
-                  setSortDir("desc")
-                }
-              }}
-              className={cn(
-                "flex h-7 items-center gap-1 rounded-md border px-2.5 text-[12.5px] transition-colors",
-                sortField === key
-                  ? "border-primary bg-primary/5 font-medium text-primary"
-                  : "border-border bg-card text-foreground hover:bg-accent"
-              )}
-            >
-              {label}
-              {sortField === key && (
-                <Icon
-                  name="chevDown"
-                  size={11}
-                  className={sortDir === "asc" ? "rotate-180" : ""}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Row 3: Filters */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-2.5">
-          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
-            <Icon name="filter" size={13} /> فرز:
-          </span>
-          <DSelect
-            value={statusFilter}
-            onChange={(v) => {
-              setStatusFilter(v as typeof statusFilter)
-              table.setPageIndex(0)
-            }}
-            options={[{ value: "all", label: "كل الحالات" }, ...STATUS_OPTIONS]}
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="flex flex-wrap items-center gap-2.5 border-b border-border/70 px-5 py-[18px]">
+          <SearchField
+            containerClassName="min-w-[240px] flex-[1_1_280px]"
+            value={globalFilter}
+            onValueChange={onFilter(setGlobalFilter)}
+            placeholder="بحث بالاسم أو البريد أو الجوال…"
           />
-          <DSelect
-            value={genderFilter}
-            onChange={(v) => {
-              setGenderFilter(v as typeof genderFilter)
-              table.setPageIndex(0)
-            }}
+          <OptionSelect
+            variant="filter"
+            aria-label="الحالة"
+            value={statusFilter}
+            onValueChange={onFilter(setStatusFilter)}
             options={[
-              { value: "all", label: "كل الجنس" },
+              { value: ALL, label: "كل الحالات" },
+              ...REQUEST_STATUS_ORDER.map((s) => ({
+                value: s,
+                label: `${REQUEST_STATUS[s].label} (${stats.byStatus[s]})`,
+              })),
+            ]}
+          />
+          <OptionSelect
+            variant="filter"
+            aria-label="الجنس"
+            value={genderFilter}
+            onValueChange={onFilter(setGenderFilter)}
+            options={[
+              { value: ALL, label: "الجنس" },
               { value: "male", label: "ذكر" },
               { value: "female", label: "أنثى" },
             ]}
           />
-          {uniqueNationalities.length > 0 && (
-            <FilterSelect
+          {nationalities.length > 0 && (
+            <OptionSelect
+              variant="filter"
+              aria-label="الجنسية"
               value={nationalityFilter}
-              onChange={(v) => {
-                setNationalityFilter(v)
-                table.setPageIndex(0)
-              }}
-              options={uniqueNationalities}
-              placeholder="كل الجنسيات"
+              onValueChange={onFilter(setNationalityFilter)}
+              options={[
+                { value: ALL, label: "كل الجنسيات" },
+                ...nationalities.map((n) => ({ value: n, label: n })),
+              ]}
             />
           )}
           <Popover>
@@ -1043,230 +528,124 @@ export function ClientApplicantsPage() {
                 <button
                   type="button"
                   className={cn(
-                    "flex h-9 items-center gap-2 rounded-md border px-3 text-[13px] transition-colors",
+                    "flex h-[46px] items-center gap-2 rounded-full border px-4 text-[13.5px] font-bold transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring",
                     dateRange?.from
-                      ? "border-primary bg-primary/5 text-primary"
-                      : "border-border bg-card text-foreground hover:bg-accent"
+                      ? "border-primary bg-brand-soft text-brand-soft-foreground"
+                      : "border-input bg-card hover:bg-muted"
                   )}
                 />
               }
             >
-              <CalendarIcon size={14} />
-              {dateRange?.from ? (
-                dateRange.to ? (
-                  <>
-                    {format(dateRange.from, "dd/MM/yyyy")} -{" "}
-                    {format(dateRange.to, "dd/MM/yyyy")}
-                  </>
-                ) : (
-                  format(dateRange.from, "dd/MM/yyyy")
-                )
-              ) : (
-                <span className="text-muted-foreground">نطاق التاريخ</span>
-              )}
+              <CalendarIcon className="size-4" aria-hidden="true" />
+              {dateRange?.from
+                ? `${format(dateRange.from, "dd/MM/yyyy")}${dateRange.to ? ` - ${format(dateRange.to, "dd/MM/yyyy")}` : ""}`
+                : "تاريخ التسجيل"}
             </PopoverTrigger>
             <PopoverPopup>
               <Calendar
-                defaultMonth={dateRange?.from}
                 mode="range"
                 numberOfMonths={2}
+                defaultMonth={dateRange?.from}
                 selected={dateRange}
-                onSelect={(range) => {
-                  setDateRange(range)
-                  table.setPageIndex(0)
-                }}
+                onSelect={onFilter(setDateRange)}
               />
             </PopoverPopup>
           </Popover>
+          <OptionSelect
+            variant="filter"
+            aria-label="الترتيب"
+            value={sort}
+            onValueChange={(v) => setSort(v as SortKey)}
+            options={Object.entries(SORTS).map(([value, s]) => ({
+              value,
+              label: s.label,
+            }))}
+          />
+          {hasActiveFilters && (
+            <Button
+              variant="ghost"
+              className="h-[46px] text-muted-foreground"
+              onClick={resetFilters}
+            >
+              <RotateCcw />
+              إعادة تعيين
+            </Button>
+          )}
         </div>
 
-        {/* Bulk actions */}
-        {selectedCount > 0 && (
-          <div className="flex flex-wrap items-center gap-3 border-b border-border bg-primary/10 px-5 py-2.5">
-            <span className="text-[13px] font-medium text-primary">
-              ✓ تم تحديد {selectedCount}{" "}
-              {selectedCount === 1 ? "مرشح" : "مرشحين"}
-            </span>
-            <div className="me-auto flex items-center gap-2">
-              <select
-                defaultValue=""
-                onChange={(e) => {
-                  if (!e.target.value) return
-                  const s = e.target.value as ClientStatus
-                  table
-                    .getSelectedRowModel()
-                    .rows.forEach((row) =>
-                      changeStatus({ id: row.original.id, status: s })
-                    )
-                  setRowSelection({})
-                  e.target.value = ""
-                }}
-                className="h-8 rounded-md border border-input bg-card px-2 text-[12.5px] text-foreground focus:outline-none"
-              >
-                <option value="">تحديث الحالة…</option>
-                {STATUS_OPTIONS.map(({ value, label }) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
+        <Table className="min-w-[1040px]">
+          <TableHeader>
+            {table.getHeaderGroups().map((hg) => (
+              <TableRow key={hg.id} className="hover:bg-transparent">
+                {hg.headers.map((h) => (
+                  <TableHead key={h.id}>
+                    {h.isPlaceholder
+                      ? null
+                      : flexRender(h.column.columnDef.header, h.getContext())}
+                  </TableHead>
                 ))}
-              </select>
-              <Btn variant="outline" size="sm" onClick={exportToExcel}>
-                <Icon name="download" size={13} /> تصدير ({selectedCount})
-              </Btn>
-              <button
-                type="button"
-                onClick={() => setRowSelection({})}
-                className="flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12.5px] text-muted-foreground hover:bg-accent"
-              >
-                <Icon name="x" size={12} /> إلغاء التحديد
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[800px]">
-            <thead>
-              {table.getHeaderGroups().map((hg) => (
-                <tr key={hg.id}>
-                  {hg.headers.map((h) => (
-                    <Th key={h.id}>
-                      {h.isPlaceholder
-                        ? null
-                        : flexRender(h.column.columnDef.header, h.getContext())}
-                    </Th>
-                  ))}
-                </tr>
-              ))}
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={columns.length}
-                    className="p-16 text-center text-[13px] text-muted-foreground"
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="24"
-                      height="24"
-                      className="mx-auto mb-2 animate-spin text-primary"
-                    >
-                      <circle
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
-                        strokeDasharray="40 60"
-                      />
-                    </svg>
-                    جاري التحميل…
-                  </td>
-                </tr>
-              ) : table.getRowModel().rows.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={columns.length}
-                    className="p-16 text-center text-[13px] text-muted-foreground"
-                  >
-                    لا توجد نتائج مطابقة
-                  </td>
-                </tr>
-              ) : (
-                table.getRowModel().rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className={cn(
-                      "row",
-                      row.getIsSelected() && "bg-primary/10"
-                    )}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <Td key={cell.id}>
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext()
-                        )}
-                      </Td>
-                    ))}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-5 py-3">
-          <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-            <DSelect
-              value={pageSize}
-              onChange={(v) => {
-                table.setPageSize(Number(v))
-                table.setPageIndex(0)
-              }}
-              options={[5, 10, 20, 50].map((s) => ({
-                value: s,
-                label: String(s),
-              }))}
-              className="w-[80px]"
-              placement="top"
-            />
-            <span>صف في الصفحة</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="tabular text-[12px] text-muted-foreground">
-              {filteredCount > 0
-                ? `${Math.min(pageIndex * pageSize + 1, filteredCount)}–${Math.min((pageIndex + 1) * pageSize, filteredCount)} من ${filteredCount}`
-                : "0 مرشح"}
-            </span>
-            <div className="flex items-center gap-1">
-              <Btn
-                variant="outline"
-                size="sm"
-                disabled={!table.getCanPreviousPage()}
-                onClick={() => table.previousPage()}
-              >
-                <Icon name="chevRight" size={13} /> السابق
-              </Btn>
-              {Array.from({ length: Math.min(pageCount, 5) }).map((_, i) => (
-                <button
-                  key={i}
-                  onClick={() => table.setPageIndex(i)}
-                  className={cn(
-                    "tabular focus-ring h-8 min-w-8 rounded-md border px-2 text-[13px]",
-                    pageIndex === i
-                      ? "page-active"
-                      : "border-border bg-card hover:bg-accent"
-                  )}
+              </TableRow>
+            ))}
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={columns.length}
+                  className="py-16 text-center text-muted-foreground"
                 >
-                  {i + 1}
-                </button>
-              ))}
-              {pageCount > 5 && (
-                <span className="px-1 text-muted-foreground">…</span>
-              )}
-              <Btn
-                variant="outline"
-                size="sm"
-                disabled={!table.getCanNextPage()}
-                onClick={() => table.nextPage()}
-              >
-                التالي <Icon name="chevLeft" size={13} />
-              </Btn>
-            </div>
-          </div>
-        </div>
-      </Card>
+                  <Loader2
+                    className="mx-auto mb-2 size-6 animate-spin text-primary"
+                    aria-hidden="true"
+                  />
+                  جاري التحميل…
+                </TableCell>
+              </TableRow>
+            ) : table.getRowModel().rows.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={columns.length}
+                  className="py-16 text-center text-muted-foreground"
+                >
+                  لا يوجد مرشحون مطابقون
+                </TableCell>
+              </TableRow>
+            ) : (
+              table.getRowModel().rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  data-state={row.getIsSelected() ? "selected" : undefined}
+                  className="border-t border-b-0 border-border/70"
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext()
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
 
-      <ApplicantDetailDialog
+        <TablePagination
+          noun="مرشح"
+          page={pageIndex + 1}
+          pageCount={table.getPageCount()}
+          pageSize={pageSize}
+          total={filteredCount}
+          onPageChange={(p) => table.setPageIndex(p - 1)}
+        />
+      </section>
+
+      <ApplicantSheet
         id={selectedId}
         onClose={() => setSelectedId(null)}
-        changeStatus={changeStatus}
-        isPending={isPending}
+        pending={isPending}
+        onStatusChange={(id, status) => changeStatus({ id, status })}
       />
     </div>
   )

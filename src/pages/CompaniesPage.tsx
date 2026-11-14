@@ -1,46 +1,93 @@
 import { useState } from "react"
-import { PageHeader, Btn, DInput, DLabel, Th, Td } from "@/components/shell"
-import { PhoneInput } from "@/components/ui/phone-input"
-import { DDialog } from "@/components/ui/ddialog"
-import { Icon } from "@/components/icons"
+import { Check, Copy, Loader2, Plus } from "lucide-react"
 import {
   useCompanies,
   useCreateCompany,
   useFreezeCompany,
 } from "@/hooks/useSettings"
+import { Avatar } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { PhoneInput } from "@/components/ui/phone-input"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { PageHeader } from "@/components/common/page-header"
+import { SearchField } from "@/components/common/search-field"
+import { FieldGrid, FormField } from "@/components/common/form-section"
+
+const EMPTY = {
+  companyName: "",
+  companyRecord: "",
+  managerName: "",
+  phoneNumber: "",
+  address: "",
+}
+
+function CodeChip({ code }: { code: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    await navigator.clipboard.writeText(code)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-[10px] bg-brand-soft py-1 ps-2.5 pe-1 text-brand-soft-foreground">
+      <span dir="ltr" className="font-mono text-[12.5px] font-bold">
+        {code}
+      </span>
+      <button
+        type="button"
+        onClick={copy}
+        aria-label={copied ? "تم النسخ" : `نسخ الكود ${code}`}
+        className="flex size-6 items-center justify-center rounded-md outline-none hover:bg-card/60 focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {copied ? (
+          <Check className="size-3.5" />
+        ) : (
+          <Copy className="size-3.5" />
+        )}
+      </button>
+    </span>
+  )
+}
 
 export function CompaniesPage() {
   const { data: companies = [], isLoading } = useCompanies()
   const { mutate: freeze, isPending: isFreezing } = useFreezeCompany()
   const [search, setSearch] = useState("")
   const [open, setOpen] = useState(false)
-  const emptyForm = {
-    companyName: "",
-    companyRecord: "",
-    managerName: "",
-    phoneNumber: "",
-    address: "",
-  }
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState("")
   const { mutate: create, isPending } = useCreateCompany(() => {
     setOpen(false)
-    setForm(emptyForm)
+    setForm(EMPTY)
     setError("")
   })
 
-  function openDialog() {
-    setForm(emptyForm)
+  const openDialog = () => {
+    setForm(EMPTY)
     setError("")
     setOpen(true)
   }
 
-  function submit(e: React.FormEvent) {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.companyName.trim()) {
-      setError("اسم الشركة مطلوب")
-      return
-    }
+    if (!form.companyName.trim()) return setError("اسم الشركة مطلوب")
     create({
       companyName: form.companyName.trim(),
       companyRecord: form.companyRecord || undefined,
@@ -50,6 +97,10 @@ export function CompaniesPage() {
     })
   }
 
+  const set =
+    (k: keyof typeof EMPTY) => (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm((f) => ({ ...f, [k]: e.target.value }))
+
   const q = search.trim().toLowerCase()
   const filtered = companies.filter(
     (c) =>
@@ -57,191 +108,191 @@ export function CompaniesPage() {
       c.companyName.toLowerCase().includes(q) ||
       c.uniqueCode.toLowerCase().includes(q) ||
       (c.managerName ?? "").toLowerCase().includes(q) ||
-      (c.phoneNumber ?? "").toLowerCase().includes(q),
+      (c.phoneNumber ?? "").toLowerCase().includes(q)
   )
 
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="briefcase"
         title="الشركات"
-        desc="إدارة شركات التوظيف المسجّلة في المنصة"
+        description="إدارة شركات التوظيف المسجّلة في المنصة"
+        actions={
+          <Button onClick={openDialog}>
+            <Plus />
+            إنشاء شركة
+          </Button>
+        }
       />
 
-      <div className="card-shadow rounded-xl border border-border bg-card p-5">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <span className="pointer-events-none absolute inset-y-0 inset-e-3 flex items-center text-muted-foreground">
-              <Icon name="search" size={14} />
-            </span>
-            <DInput
-              placeholder="بحث باسم الشركة أو الكود أو المدير أو الهاتف…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pe-9"
-            />
-          </div>
-          <Btn size="sm" onClick={openDialog}>
-            <Icon name="plus" size={14} />
-            إنشاء شركة
-          </Btn>
+      <section className="overflow-hidden rounded-2xl border border-border bg-card">
+        <div className="border-b border-border/70 px-5 py-[18px]">
+          <SearchField
+            containerClassName="max-w-[520px]"
+            value={search}
+            onValueChange={setSearch}
+            placeholder="بحث باسم الشركة أو الكود أو المدير أو الهاتف…"
+          />
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border">
-          <table className="w-full text-start">
-            <thead>
-              <tr>
-                <Th>اسم الشركة</Th>
-                <Th>الكود الفريد</Th>
-                <Th>المدير</Th>
-                <Th>الهاتف</Th>
-                <Th>الحالة</Th>
-                <Th className="w-[80px]"></Th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <Td
-                    colSpan={6}
-                    className="py-10 text-center text-[var(--muted-foreground)]"
-                  >
-                    جاري التحميل…
-                  </Td>
-                </tr>
-              ) : filtered.length === 0 ? (
-                <tr>
-                  <Td
-                    colSpan={6}
-                    className="py-10 text-center text-[var(--muted-foreground)]"
-                  >
-                    {q ? "لا توجد نتائج مطابقة" : "لا توجد شركات بعد"}
-                  </Td>
-                </tr>
-              ) : (
-                filtered.map((c) => (
-                  <tr key={c.id} className={c.isActive ? "" : "opacity-60"}>
-                    <Td className="font-medium">{c.companyName}</Td>
-                    <Td>
-                      <span className="inline-flex items-center gap-1.5 rounded bg-[var(--muted)]/60 px-2 py-0.5 font-mono text-[13px]">
-                        {c.uniqueCode}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            navigator.clipboard.writeText(c.uniqueCode)
-                          }
-                          className="text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
-                        >
-                          <Icon name="link" size={12} />
-                        </button>
+        <Table className="min-w-[860px]">
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead>اسم الشركة</TableHead>
+              <TableHead>الكود الفريد</TableHead>
+              <TableHead>المدير</TableHead>
+              <TableHead>الهاتف</TableHead>
+              <TableHead>الحالة</TableHead>
+              <TableHead className="text-end">إجراءات</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="py-14 text-center">
+                  <Loader2
+                    className="mx-auto size-6 animate-spin text-primary"
+                    aria-label="جاري التحميل"
+                  />
+                </TableCell>
+              </TableRow>
+            ) : filtered.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell
+                  colSpan={6}
+                  className="py-14 text-center text-muted-foreground"
+                >
+                  لا توجد شركات
+                </TableCell>
+              </TableRow>
+            ) : (
+              filtered.map((c) => (
+                <TableRow
+                  key={c.id}
+                  className="border-t border-b-0 border-border/70"
+                >
+                  <TableCell>
+                    <div className="flex items-center gap-3">
+                      <Avatar name={c.companyName} chars={2} size={42} />
+                      <span className="text-sm font-extrabold">
+                        {c.companyName}
                       </span>
-                    </Td>
-                    <Td>{c.managerName ?? "—"}</Td>
-                    <Td>{c.phoneNumber ?? "—"}</Td>
-                    <Td>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ${c.isActive ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400" : "bg-[var(--muted)] text-[var(--muted-foreground)]"}`}
-                      >
-                        {c.isActive ? "نشطة" : "غير نشطة"}
-                      </span>
-                    </Td>
-                    <Td>
-                      <button
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <CodeChip code={c.uniqueCode} />
+                  </TableCell>
+                  <TableCell>{c.managerName ?? "—"}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    <span dir="ltr">{c.phoneNumber ?? "—"}</span>
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      tone={c.isActive ? "emerald" : "neutral"}
+                      className="border-transparent"
+                    >
+                      {c.isActive ? "نشطة" : "غير نشطة"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={isFreezing}
+                        className={
+                          c.isActive
+                            ? "text-destructive-foreground"
+                            : "text-[oklch(0.4_0.11_155)] dark:text-[oklch(0.8_0.12_155)]"
+                        }
                         onClick={() =>
                           freeze({ id: c.id, isActive: !c.isActive })
                         }
-                        disabled={isFreezing}
-                        className={`rounded p-1.5 transition-colors ${c.isActive ? "text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-900/20" : "text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20"}`}
-                        title={c.isActive ? "تجميد الشركة" : "تفعيل الشركة"}
                       >
-                        <Icon name={c.isActive ? "ban" : "check"} size={14} />
-                      </button>
-                    </Td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <DDialog open={open} onClose={() => setOpen(false)} size="md">
-        <form onSubmit={submit}>
-          <div className="border-b border-border p-5">
-            <h2 className="text-[16px] font-semibold">إنشاء شركة توظيف</h2>
-          </div>
-          <div className="p-5">
-            {error && (
-              <p className="mb-4 text-[13px] text-destructive">{error}</p>
+                        {c.isActive ? "تجميد الشركة" : "تفعيل الشركة"}
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))
             )}
-            <p className="mb-3 text-[13px] font-medium text-muted-foreground">
-              معلومات الشركة
-            </p>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <DLabel required>اسم الشركة</DLabel>
-                <DInput
+          </TableBody>
+        </Table>
+      </section>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-xl">
+          <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+            <DialogHeader>
+              <DialogTitle>إنشاء شركة</DialogTitle>
+              <DialogDescription>
+                سيتم إنشاء كود فريد للشركة تلقائياً.
+              </DialogDescription>
+            </DialogHeader>
+            {error && (
+              <p
+                role="alert"
+                className="tone-rose rounded-xl border px-4 py-2.5 text-[13px] font-bold"
+              >
+                {error}
+              </p>
+            )}
+            <FieldGrid min={220}>
+              <FormField label="اسم الشركة" htmlFor="c-name" required full>
+                <Input
+                  id="c-name"
                   placeholder="مثال: شركة الأفق للتقنية"
                   value={form.companyName}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, companyName: e.target.value }))
-                  }
+                  onChange={set("companyName")}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <DLabel>رقم الترخيص</DLabel>
-                <DInput
-                  placeholder="رقم الترخيص"
+              </FormField>
+              <FormField label="رقم الترخيص" htmlFor="c-record">
+                <Input
+                  id="c-record"
+                  dir="ltr"
+                  className="text-end"
                   value={form.companyRecord}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, companyRecord: e.target.value }))
-                  }
+                  onChange={set("companyRecord")}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <DLabel>اسم المدير المسؤول</DLabel>
-                <DInput
+              </FormField>
+              <FormField label="اسم المدير المسؤول" htmlFor="c-manager">
+                <Input
+                  id="c-manager"
                   placeholder="الاسم الكامل"
                   value={form.managerName}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, managerName: e.target.value }))
-                  }
+                  onChange={set("managerName")}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <DLabel>رقم الهاتف</DLabel>
+              </FormField>
+              <FormField label="رقم الهاتف">
                 <PhoneInput
                   value={form.phoneNumber}
                   onChange={(v) => setForm((f) => ({ ...f, phoneNumber: v }))}
                 />
-              </div>
-              <div className="space-y-1.5">
-                <DLabel>العنوان</DLabel>
-                <DInput
+              </FormField>
+              <FormField label="العنوان" htmlFor="c-address">
+                <Input
+                  id="c-address"
                   placeholder="المدينة، الحي"
                   value={form.address}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, address: e.target.value }))
-                  }
+                  onChange={set("address")}
                 />
-              </div>
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-border p-4">
-            <Btn
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setOpen(false)}
-            >
-              إلغاء
-            </Btn>
-            <Btn type="submit" size="sm" disabled={isPending}>
-              {isPending ? "جاري الإنشاء…" : "إنشاء الشركة"}
-            </Btn>
-          </div>
-        </form>
-      </DDialog>
+              </FormField>
+            </FieldGrid>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setOpen(false)}
+              >
+                إلغاء
+              </Button>
+              <Button type="submit" disabled={isPending}>
+                {isPending && <Loader2 className="animate-spin" />}
+                {isPending ? "جاري الإنشاء…" : "إنشاء الشركة"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

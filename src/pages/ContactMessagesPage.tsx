@@ -1,236 +1,265 @@
-import { useEffect, useState } from "react"
-import { PageHeader, Btn, Th, Td } from "@/components/shell"
-import { DDialog } from "@/components/ui/ddialog"
-import { Icon } from "@/components/icons"
+import { useRef, useState } from "react"
+import { CheckCheck, Inbox, Mail, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   useContactMessages,
-  useMarkContactRead,
   useDeleteContact,
+  useMarkContactRead,
 } from "@/hooks/useContact"
+import { Avatar } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
+import { PageHeader } from "@/components/common/page-header"
+import { ConfirmDialog } from "@/components/common/confirm-dialog"
+import { relativeTime } from "@/features/requests/utils"
 import type { ContactMessage } from "@/types/api"
 
-/* ── helpers ─────────────────────────────────────────────────────── */
-function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString("ar-SA", {
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("ar-SA", {
     year: "numeric",
-    month: "short",
+    month: "long",
     day: "numeric",
   })
-}
 
-/* ── Message detail dialog ───────────────────────────────────────── */
-function MessageDialog({
+function MessageDetail({
   msg,
-  onClose,
+  onMarkRead,
+  onDelete,
+  marking,
 }: {
-  msg: ContactMessage | null
-  onClose: () => void
+  msg: ContactMessage
+  onMarkRead: () => void
+  onDelete: () => void
+  marking: boolean
 }) {
-  const { mutate: markRead } = useMarkContactRead()
-
-  useEffect(() => {
-    if (msg && !msg.isRead) markRead(msg.id)
-  }, [msg?.id])
-
-  if (!msg) return null
-
   return (
-    <DDialog open={!!msg} onClose={onClose} size="md">
-      <div className="flex items-start justify-between border-b border-[var(--border)] p-5">
-        <div className="flex items-center gap-3">
-          <div className="tone-sky flex h-10 w-10 shrink-0 items-center justify-center rounded-lg">
-            <Icon name="mail" size={17} />
-          </div>
-          <div>
-            <h2 className="text-[16px] font-bold">{msg.subject}</h2>
-            <div className="text-[12px] text-[var(--muted-foreground)]">
-              {formatDate(msg.createdAt)}
-            </div>
-          </div>
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] font-bold text-muted-foreground">
+            الموضوع
+          </span>
+          <h2 className="text-[22px] font-extrabold">{msg.subject}</h2>
         </div>
-        <button
-          onClick={onClose}
-          className="flex h-8 w-8 items-center justify-center rounded-md hover:bg-[var(--accent)]"
-        >
-          <Icon name="x" size={16} />
-        </button>
-      </div>
-
-      <div className="space-y-4 p-5">
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <div className="mb-1 text-[11.5px] text-[var(--muted-foreground)]">الاسم</div>
-            <div className="text-[13.5px] font-medium">{msg.fullName}</div>
-          </div>
-          <div>
-            <div className="mb-1 text-[11.5px] text-[var(--muted-foreground)]">رقم الهاتف</div>
-            <div className="tabular text-[13.5px] font-medium" dir="ltr">{msg.phone}</div>
-          </div>
-          <div className="col-span-2">
-            <div className="mb-1 text-[11.5px] text-[var(--muted-foreground)]">البريد الإلكتروني</div>
-            <div className="text-[13.5px] font-medium" dir="ltr">{msg.email}</div>
-          </div>
-        </div>
-
-        <div>
-          <div className="mb-2 text-[11.5px] text-[var(--muted-foreground)]">الرسالة</div>
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--muted)]/30 p-4 text-[13.5px] leading-relaxed whitespace-pre-wrap">
-            {msg.message}
-          </div>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-[42px]"
+            disabled={msg.isRead || marking}
+            onClick={onMarkRead}
+          >
+            <CheckCheck />
+            {msg.isRead ? "مقروءة" : "تحديد كمقروء"}
+          </Button>
+          <Button
+            variant="destructive-soft"
+            size="sm"
+            className="h-[42px]"
+            onClick={onDelete}
+          >
+            <Trash2 />
+            حذف
+          </Button>
         </div>
       </div>
-    </DDialog>
+
+      <dl className="grid [grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-3 rounded-[18px] bg-surface p-4">
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">الاسم</dt>
+          <dd className="text-sm font-bold">{msg.fullName}</dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">البريد الإلكتروني</dt>
+          <dd className="text-sm font-bold">
+            <a
+              href={`mailto:${msg.email}`}
+              dir="ltr"
+              className="hover:text-brand-soft-foreground hover:underline"
+            >
+              {msg.email}
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">رقم الهاتف</dt>
+          <dd className="text-sm font-bold">
+            <a
+              href={`tel:${msg.phone}`}
+              dir="ltr"
+              className="hover:text-brand-soft-foreground hover:underline"
+            >
+              {msg.phone}
+            </a>
+          </dd>
+        </div>
+        <div className="flex flex-col gap-1">
+          <dt className="text-xs text-muted-foreground">التاريخ</dt>
+          <dd className="text-sm font-bold">{formatDate(msg.createdAt)}</dd>
+        </div>
+      </dl>
+
+      <div className="flex flex-col gap-2">
+        <span className="text-[12.5px] font-bold text-muted-foreground">
+          الرسالة
+        </span>
+        <p className="text-[15.5px] leading-loose whitespace-pre-line">
+          {msg.message}
+        </p>
+      </div>
+    </>
   )
 }
 
-/* ── Page ─────────────────────────────────────────────────────────── */
 export function ContactMessagesPage() {
   const { data: messages = [], isLoading } = useContactMessages()
-  const { mutate: markRead } = useMarkContactRead()
-  const { mutate: remove } = useDeleteContact()
-  const [viewing, setViewing] = useState<ContactMessage | null>(null)
+  const { mutate: markRead, isPending: marking } = useMarkContactRead()
+  const { mutate: remove, isPending: deleting } = useDeleteContact()
+
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const detailRef = useRef<HTMLElement>(null)
 
   const unreadCount = messages.filter((m) => !m.isRead).length
+  // Show the first message until the user picks one — without marking it read.
+  const current = messages.find((m) => m.id === selectedId) ?? messages[0]
 
-  function openMessage(msg: ContactMessage) {
-    setViewing(msg)
+  const open = (msg: ContactMessage) => {
+    setSelectedId(msg.id)
     if (!msg.isRead) markRead(msg.id)
+    // On narrow screens the detail sits below the list
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() =>
+        detailRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        })
+      )
+    }
   }
 
-  function handleDelete() {
+  const handleDelete = () => {
     if (!confirmDeleteId) return
-    remove(confirmDeleteId, { onSuccess: () => setConfirmDeleteId(null) })
+    remove(confirmDeleteId, {
+      onSuccess: () => {
+        if (confirmDeleteId === current?.id) setSelectedId(null)
+        setConfirmDeleteId(null)
+      },
+    })
   }
 
   return (
-    <div className="p-4 sm:p-6">
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="mail"
         title="رسائل التواصل"
-        desc={
+        attention={unreadCount > 0}
+        description={
           unreadCount > 0
             ? `${unreadCount} رسالة غير مقروءة`
-            : "جميع الرسائل مقروءة"
+            : "الرسائل الواردة من صفحة اتصل بنا"
         }
       />
 
-      <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]">
-        {isLoading ? (
-          <div className="flex h-48 items-center justify-center text-[13.5px] text-[var(--muted-foreground)]">
-            جاري التحميل...
-          </div>
-        ) : messages.length === 0 ? (
-          <div className="flex h-48 flex-col items-center justify-center gap-2 text-[var(--muted-foreground)]">
-            <Icon name="mail" size={32} className="opacity-30" />
-            <span className="text-[13.5px]">لا توجد رسائل بعد</span>
-          </div>
-        ) : (
-          <table className="w-full border-collapse">
-            <thead>
-              <tr>
-                <Th className="w-8"></Th>
-                <Th>الاسم</Th>
-                <Th className="hidden sm:table-cell">البريد الإلكتروني</Th>
-                <Th>الموضوع</Th>
-                <Th className="hidden md:table-cell">التاريخ</Th>
-                <Th className="w-20 text-center">إجراءات</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {messages.map((msg) => (
-                <tr
-                  key={msg.id}
-                  onClick={() => openMessage(msg)}
+      {isLoading ? (
+        <div className="flex flex-col gap-4 lg:flex-row">
+          <Skeleton className="h-[420px] rounded-2xl lg:flex-1" />
+          <Skeleton className="h-[420px] rounded-2xl lg:flex-[2]" />
+        </div>
+      ) : messages.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card py-20 text-center">
+          <span className="flex size-16 items-center justify-center rounded-[20px] bg-muted text-muted-foreground">
+            <Inbox className="size-7" aria-hidden="true" />
+          </span>
+          <p className="text-lg font-extrabold">لا توجد رسائل بعد</p>
+          <p className="text-sm text-muted-foreground">
+            ستظهر هنا الرسائل المرسلة من صفحة اتصل بنا.
+          </p>
+        </div>
+      ) : (
+        <div className="flex flex-col items-stretch gap-4 lg:flex-row">
+          <section
+            aria-label="قائمة الرسائل"
+            className="flex max-h-[70vh] min-w-0 flex-col gap-0.5 overflow-y-auto rounded-2xl border border-border bg-card p-2 lg:max-h-[calc(100vh-14rem)] lg:flex-1"
+          >
+            {messages.map((m) => {
+              const on = m.id === current?.id
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  aria-current={on || undefined}
+                  onClick={() => open(m)}
                   className={cn(
-                    "cursor-pointer transition-colors hover:bg-[var(--accent)]",
-                    !msg.isRead && "bg-primary/10"
+                    "flex w-full gap-3 rounded-[18px] p-3.5 text-start transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                    on ? "bg-brand-soft" : "hover:bg-muted/60"
                   )}
                 >
-                  <Td>
-                    {!msg.isRead && (
-                      <span className="block h-2 w-2 rounded-full bg-[var(--primary)]" />
-                    )}
-                  </Td>
-                  <Td>
-                    <span className={cn("text-[13.5px]", !msg.isRead && "font-semibold")}>
-                      {msg.fullName}
-                    </span>
-                  </Td>
-                  <Td className="hidden sm:table-cell">
-                    <span className="text-[13px] text-[var(--muted-foreground)]" dir="ltr">
-                      {msg.email}
-                    </span>
-                  </Td>
-                  <Td>
-                    <span className="line-clamp-1 text-[13.5px]">{msg.subject}</span>
-                  </Td>
-                  <Td className="hidden md:table-cell">
-                    <span className="tabular text-[12.5px] text-[var(--muted-foreground)]">
-                      {formatDate(msg.createdAt)}
-                    </span>
-                  </Td>
-                  <Td className="text-center">
-                    <div className="flex items-center justify-center gap-1">
-                      {!msg.isRead && (
-                        <button
-                          title="تحديد كمقروء"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            markRead(msg.id)
-                          }}
-                          className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]"
-                        >
-                          <Icon name="check" size={14} />
-                        </button>
-                      )}
-                      <button
-                        title="حذف"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setConfirmDeleteId(msg.id)
-                        }}
-                        className="flex h-7 w-7 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--destructive)]"
+                  <Avatar name={m.fullName} size={42} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "truncate text-sm",
+                          m.isRead ? "font-normal" : "font-extrabold"
+                        )}
                       >
-                        <Icon name="trash" size={14} />
-                      </button>
-                    </div>
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                        {m.fullName}
+                      </span>
+                      <span className="text-xs whitespace-nowrap text-muted-foreground">
+                        {relativeTime(m.createdAt)}
+                      </span>
+                    </span>
+                    <span
+                      className={cn(
+                        "truncate text-[13.5px]",
+                        m.isRead ? "font-normal" : "font-extrabold"
+                      )}
+                    >
+                      {m.subject}
+                    </span>
+                    <span className="truncate text-[12.5px] text-muted-foreground">
+                      {m.message}
+                    </span>
+                  </span>
+                  {!m.isRead && (
+                    <span className="mt-1.5 size-2.5 shrink-0 rounded-full bg-chart-1">
+                      <span className="sr-only">غير مقروءة</span>
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </section>
 
-      {/* Message detail dialog */}
-      <MessageDialog msg={viewing} onClose={() => setViewing(null)} />
-
-      {/* Delete confirm dialog */}
-      <DDialog
-        open={!!confirmDeleteId}
-        onClose={() => setConfirmDeleteId(null)}
-        size="sm"
-      >
-        <div className="p-6">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[oklch(0.97_0.03_25)] dark:bg-[oklch(0.25_0.04_25)]">
-            <Icon name="trash" size={20} className="text-[var(--destructive)]" />
-          </div>
-          <h3 className="text-[16px] font-bold">حذف الرسالة</h3>
-          <p className="mt-1 text-[13.5px] text-[var(--muted-foreground)]">
-            هل أنت متأكد من حذف هذه الرسالة؟ لا يمكن التراجع عن هذا الإجراء.
-          </p>
-          <div className="mt-5 flex gap-2">
-            <Btn variant="destructive" onClick={handleDelete}>
-              حذف
-            </Btn>
-            <Btn variant="outline" onClick={() => setConfirmDeleteId(null)}>
-              إلغاء
-            </Btn>
-          </div>
+          <article
+            ref={detailRef}
+            aria-live="polite"
+            className="flex min-w-0 scroll-mt-24 flex-col gap-5 rounded-2xl border border-border bg-card p-6 sm:p-7 lg:flex-[2]"
+          >
+            {current ? (
+              <MessageDetail
+                msg={current}
+                marking={marking}
+                onMarkRead={() => markRead(current.id)}
+                onDelete={() => setConfirmDeleteId(current.id)}
+              />
+            ) : (
+              <div className="flex flex-1 flex-col items-center justify-center gap-2 text-muted-foreground">
+                <Mail className="size-6" aria-hidden="true" />
+                اختر رسالة لعرضها
+              </div>
+            )}
+          </article>
         </div>
-      </DDialog>
+      )}
+
+      <ConfirmDialog
+        open={!!confirmDeleteId}
+        onOpenChange={(o) => !o && setConfirmDeleteId(null)}
+        description="هل أنت متأكد من حذف هذه الرسالة؟ لا يمكن التراجع عن هذا الإجراء."
+        pending={deleting}
+        onConfirm={handleDelete}
+      />
     </div>
   )
 }

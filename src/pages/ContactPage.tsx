@@ -1,205 +1,247 @@
 import { useState } from "react"
-import { Icon } from "@/components/icons"
-import { BrandLogo, Btn, DInput, DLabel, DTextarea } from "@/components/shell"
-import { ThemeToggle } from "@/components/theme-toggle"
+import {
+  ArrowLeft,
+  Check,
+  Loader2,
+  Mail,
+  MapPin,
+  Phone,
+  Send,
+  Smartphone,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { PublicFooter, PublicHeader } from "@/components/layout/public-header"
+import { FieldGrid, FormField } from "@/components/common/form-section"
 import { useSubmitContact } from "@/hooks/useContact"
 
-/* ── Field wrapper ────────────────────────────────────────────────────
-   Mirrors the react-hook-form FormItem spacing so this plain-state form
-   reads identically to the apply form next to it. */
-function Field({
-  label,
-  required,
-  children,
-}: {
-  label: string
-  required?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-1.5">
-      <DLabel required={required}>{label}</DLabel>
-      {children}
-    </div>
-  )
-}
+const ADDRESS = "المملكة العربية السعودية - مكة المكرمة - حي الزاهر"
 
-/* ── Contact page ──────────────────────────────────────────────────────
-   The page's only live job is the message form — the contact-info and
-   map layout that used to sit beside it is switched off, so this is
-   built as a single focused column rather than a form stranded next to
-   empty space. */
+const CONTACT_INFO = [
+  {
+    label: "الهاتف",
+    value: "+966 12 542 0029",
+    href: "tel:+966125420029",
+    icon: Phone,
+    ltr: true,
+  },
+  {
+    label: "الجوال",
+    value: "+966 55 442 444",
+    href: "tel:+96655442444",
+    icon: Smartphone,
+    ltr: true,
+  },
+  {
+    label: "البريد الالكتروني",
+    value: "Contact@Ainaa.Sa",
+    href: "mailto:Contact@Ainaa.Sa",
+    icon: Mail,
+    ltr: true,
+  },
+  {
+    label: "العنوان",
+    value: ADDRESS,
+    href: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ADDRESS)}`,
+    icon: MapPin,
+    ltr: false,
+  },
+]
+
+const EMPTY = { fullName: "", email: "", phone: "", subject: "", message: "" }
+type ContactForm = typeof EMPTY
+
 export function ContactPage() {
-  const [form, setForm] = useState({
-    fullName: "",
-    email: "",
-    phone: "",
-    subject: "",
-    message: "",
-  })
+  const [form, setForm] = useState<ContactForm>(EMPTY)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState("")
 
   const { mutate: submit, isPending } = useSubmitContact(() => {
     setSent(true)
-    setForm({ fullName: "", email: "", phone: "", subject: "", message: "" })
+    setForm(EMPTY)
   })
 
-  function handleChange(
-    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) {
-    setForm((f) => ({ ...f, [e.target.name]: e.target.value }))
-    setError("")
-  }
+  const set =
+    (key: keyof ContactForm) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setForm((f) => ({ ...f, [key]: e.target.value }))
+      setError("")
+    }
 
-  function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    const { fullName, email, phone, subject, message } = form
-    if (
-      !fullName.trim() ||
-      !email.trim() ||
-      !phone.trim() ||
-      !subject.trim() ||
-      !message.trim()
-    ) {
+    const trimmed = Object.fromEntries(
+      Object.entries(form).map(([k, v]) => [k, v.trim()])
+    ) as ContactForm
+    if (Object.values(trimmed).some((v) => !v)) {
       setError("يرجى تعبئة جميع الحقول المطلوبة")
       return
     }
-    submit({
-      fullName: fullName.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      subject: subject.trim(),
-      message: message.trim(),
+    submit(trimmed, {
+      onError: () => setError("تعذّر إرسال الرسالة، يرجى المحاولة مجدداً"),
     })
   }
 
   return (
-    <div className="min-h-screen bg-background" dir="rtl">
-      {/* ── Header ─────────────────────────────────────────────────── */}
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-[1120px] items-center justify-between px-5 py-3.5 sm:px-8">
-          <BrandLogo size={36} />
-          <ThemeToggle size={16} />
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <PublicHeader />
 
-      <main className="mx-auto max-w-[620px] px-5 py-14 sm:px-8 sm:py-16">
-        {/* ── Page intro ───────────────────────────────────────────── */}
-        <div className="mb-8">
-          <div className="mb-4 flex items-center gap-2.5">
-            <span className="h-3 w-[3px] rounded-full bg-primary" />
-            <span className="text-[12px] font-semibold text-primary">
-              الدعم
-            </span>
-          </div>
-          <h1 className="font-heading text-[27px] font-semibold text-foreground sm:text-[30px]">
-            تواصل معنا
-          </h1>
-          <p className="mt-2 text-[13.5px] leading-[1.9] text-muted-foreground">
-            راسلنا وسيتم الرد عليك في أسرع وقت ممكن.
-          </p>
-        </div>
+      <section className="mx-auto flex max-w-[1200px] flex-col gap-3 px-4 pt-6 pb-10 sm:px-6">
+        <h1 className="text-[38px] font-extrabold sm:text-5xl">
+          اتصل <span className="text-highlight">بنا</span>
+        </h1>
+        <p className="text-[17px] text-muted-foreground">
+          راسلنا وسيتم الرد عليك في أسرع وقت
+        </p>
+      </section>
 
-        {/* ── Form card ────────────────────────────────────────────── */}
-        <div className="rounded-xl border border-border bg-card p-6 elev-shadow sm:p-7">
-          {sent ? (
-            <div className="anim-pop flex flex-col items-center py-6 text-center">
-              <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[oklch(0.96_0.04_155)] text-[oklch(0.5_0.13_155)] dark:bg-[oklch(0.28_0.05_155)] dark:text-[oklch(0.75_0.13_155)]">
-                <Icon name="check" size={24} strokeWidth={2.4} />
+      <div className="mx-auto flex max-w-[1200px] flex-col items-start gap-5 px-4 pb-16 sm:px-6 lg:flex-row">
+        <aside className="bg-dots flex w-full flex-col gap-3.5 rounded-[28px] p-6 sm:p-7 lg:max-w-[400px] lg:flex-1">
+          <h2 className="mb-1 text-xl font-extrabold">معلومات التواصل</h2>
+          {CONTACT_INFO.map(({ label, value, href, icon: Icon, ltr }) => (
+            <a
+              key={label}
+              href={href}
+              target={href.startsWith("http") ? "_blank" : undefined}
+              rel={href.startsWith("http") ? "noreferrer" : undefined}
+              className="flex items-center gap-3.5 rounded-[18px] bg-card p-3.5 transition-colors outline-none hover:bg-card/80 focus-visible:ring-3 focus-visible:ring-ring"
+            >
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-brand-soft text-brand-soft-foreground">
+                <Icon className="size-[18px]" aria-hidden="true" />
               </span>
-              <h2 className="mt-5 font-heading text-[18px] font-semibold text-foreground">
-                تم إرسال رسالتك
-              </h2>
-              <p className="mt-1.5 max-w-xs text-[13px] leading-[1.9] text-muted-foreground">
-                سنتواصل معك في أقرب وقت ممكن.
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[12.5px] text-muted-foreground">
+                  {label}
+                </span>
+                <span
+                  dir={ltr ? "ltr" : undefined}
+                  className="text-[15px] font-bold [overflow-wrap:anywhere]"
+                >
+                  {value}
+                </span>
+              </span>
+            </a>
+          ))}
+          <a
+            href={CONTACT_INFO[3].href}
+            target="_blank"
+            rel="noreferrer"
+            className="flex w-fit items-center gap-1.5 rounded-md px-1 py-2 text-sm font-bold outline-none hover:text-brand-soft-foreground focus-visible:ring-3 focus-visible:ring-ring"
+          >
+            عرض العنوان على الخريطة
+            <ArrowLeft className="size-4" aria-hidden="true" />
+          </a>
+        </aside>
+
+        <div className="w-full min-w-0 rounded-[28px] border border-border bg-card p-6 sm:p-8 lg:flex-[2]">
+          {sent ? (
+            <div
+              className="flex flex-col items-center gap-4 py-10 text-center"
+              role="status"
+            >
+              <span className="tone-emerald flex size-16 items-center justify-center rounded-full">
+                <Check className="size-7" aria-hidden="true" />
+              </span>
+              <h2 className="text-2xl font-extrabold">تم إرسال رسالتك</h2>
+              <p className="max-w-sm text-[15px] leading-relaxed text-muted-foreground">
+                شكراً لتواصلك معنا، سيتم الرد عليك في أسرع وقت ممكن.
               </p>
-              <Btn
+              <Button
                 variant="outline"
-                className="mt-6 h-10"
+                size="lg"
                 onClick={() => setSent(false)}
               >
                 إرسال رسالة أخرى
-              </Btn>
+              </Button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <Field label="الاسم رباعي" required>
-                <DInput
-                  name="fullName"
-                  value={form.fullName}
-                  onChange={handleChange}
-                  placeholder="أدخل اسمك الكامل"
-                  icon={<Icon name="user" size={14} />}
-                />
-              </Field>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <Field label="البريد الإلكتروني" required>
-                  <DInput
-                    name="email"
+            <form
+              onSubmit={handleSubmit}
+              noValidate
+              className="flex flex-col gap-[18px]"
+            >
+              <FieldGrid min={240}>
+                <FormField label="الاسم رباعي" htmlFor="c-name" required full>
+                  <Input
+                    id="c-name"
+                    autoComplete="name"
+                    value={form.fullName}
+                    onChange={set("fullName")}
+                  />
+                </FormField>
+                <FormField label="البريد الإلكتروني" htmlFor="c-email" required>
+                  <Input
+                    id="c-email"
                     type="email"
+                    dir="ltr"
+                    autoComplete="email"
+                    placeholder="name@example.com"
+                    className="text-end"
                     value={form.email}
-                    onChange={handleChange}
-                    placeholder="example@email.com"
-                    icon={<Icon name="mail" size={14} />}
+                    onChange={set("email")}
                   />
-                </Field>
-                <Field label="رقم الهاتف" required>
-                  <DInput
-                    name="phone"
+                </FormField>
+                <FormField label="رقم الهاتف" htmlFor="c-phone" required>
+                  <Input
+                    id="c-phone"
+                    type="tel"
+                    dir="ltr"
+                    autoComplete="tel"
+                    placeholder="+966 5X XXX XXXX"
+                    className="text-end"
                     value={form.phone}
-                    onChange={handleChange}
-                    placeholder="رقم الهاتف"
-                    icon={<Icon name="phone" size={14} />}
+                    onChange={set("phone")}
                   />
-                </Field>
-              </div>
-
-              <Field label="عنوان الرسالة" required>
-                <DInput
-                  name="subject"
-                  value={form.subject}
-                  onChange={handleChange}
-                  placeholder="بما يتعلق طلبك؟"
-                />
-              </Field>
-
-              <Field label="الرسالة" required>
-                <DTextarea
-                  name="message"
+                </FormField>
+                <FormField
+                  label="عنوان الرسالة"
+                  htmlFor="c-subject"
+                  required
+                  full
+                >
+                  <Input
+                    id="c-subject"
+                    value={form.subject}
+                    onChange={set("subject")}
+                  />
+                </FormField>
+              </FieldGrid>
+              <FormField label="الرسالة" htmlFor="c-message" required>
+                <Textarea
+                  id="c-message"
+                  rows={6}
+                  className="min-h-[150px]"
                   value={form.message}
-                  onChange={handleChange}
-                  placeholder="اكتب رسالتك هنا…"
-                  rows={5}
-                  className="min-h-0 resize-none"
+                  onChange={set("message")}
                 />
-              </Field>
+              </FormField>
 
               {error && (
-                <p className="flex items-center gap-1.5 text-[12.5px] text-destructive">
-                  <Icon name="info" size={13} />
+                <p
+                  role="alert"
+                  className="tone-rose rounded-xl border px-4 py-3 text-sm font-bold"
+                >
                   {error}
                 </p>
               )}
 
-              <Btn
+              <Button
                 type="submit"
-                disabled={isPending}
                 size="lg"
-                className="h-11 w-full"
+                className="self-start"
+                disabled={isPending}
               >
-                <Icon name="send" size={14} />
+                {isPending ? <Loader2 className="animate-spin" /> : null}
                 {isPending ? "جاري الإرسال…" : "إرسال الرسالة"}
-              </Btn>
+                {!isPending && <Send />}
+              </Button>
             </form>
           )}
         </div>
+      </div>
 
-        <div className="mt-8 border-t border-border pt-6 text-center text-[11.5px] text-muted-foreground">
-          © {new Date().getFullYear()} منصة ضم — نظام التوظيف
-        </div>
-      </main>
+      <PublicFooter />
     </div>
   )
 }

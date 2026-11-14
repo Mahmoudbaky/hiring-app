@@ -1,425 +1,528 @@
 import { useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
+import { useQueryClient } from "@tanstack/react-query"
+import { ArrowLeft, Check, Download, Eye, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { Icon } from "@/components/icons"
 import { Avatar } from "@/components/ui/avatar"
-import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDesc,
-  CardBody,
 } from "@/components/ui/card"
-import { Btn, PageHeader, Th, Td, DInput } from "@/components/shell"
-import { DSelect } from "@/components/ui/dselect"
-import { STATUS_META } from "@/data"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { PageHeader } from "@/components/common/page-header"
+import { StatusBadge } from "@/components/common/status-badge"
+import { DecorRing } from "@/components/common/welcome-banner"
+import { useToast } from "@/components/ui/toast"
+import { useApp } from "@/context/AppContext"
 import { useDashboard } from "@/hooks/useDashboard"
-import type { DashboardChartEntry, DashboardDepartment, DashboardRecentRequest } from "@/types/api"
+import { useUpdateRequestStatus } from "@/hooks/useRequests"
+import type {
+  DashboardChartEntry,
+  DashboardData,
+  DashboardDepartment,
+} from "@/types/api"
 
-/* ── Stat card ────────────────────────────────────────────────────── */
-function StatCard({
-  tone,
-  icon,
+const PERIODS = [
+  { days: 7, label: "7 أيام", long: "آخر 7 أيام" },
+  { days: 30, label: "30 يوماً", long: "آخر 30 يوماً" },
+  { days: 90, label: "3 أشهر", long: "آخر 3 أشهر" },
+] as const
+
+const fmt = (n: number) => n.toLocaleString("ar-SA")
+
+/* ── KPI cards ────────────────────────────────────────────────────── */
+function HeroStat({ value, trend }: { value: number; trend: number | null }) {
+  return (
+    <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-2xl bg-navy p-[22px] text-white">
+      <DecorRing className="-start-12 -bottom-[70px] size-[150px] border-[26px] opacity-[0.18]" />
+      <div className="relative flex items-center justify-between">
+        <span className="text-sm font-bold text-[#a9bcd9]">إجمالي الطلبات</span>
+        {trend != null && (
+          <span
+            dir="ltr"
+            className={cn(
+              "rounded-full bg-navy-raised px-2.5 py-1 text-xs font-bold",
+              trend >= 0
+                ? "text-[oklch(0.82_0.12_155)]"
+                : "text-[oklch(0.8_0.12_25)]"
+            )}
+          >
+            {trend >= 0 ? "+" : ""}
+            {trend}%
+          </span>
+        )}
+      </div>
+      <div className="relative flex items-baseline gap-2">
+        <span className="tabular text-[44px] leading-none font-extrabold">
+          {fmt(value)}
+        </span>
+        <span className="text-[13px] text-[#a9bcd9]">هذا الشهر</span>
+      </div>
+    </div>
+  )
+}
+
+function KpiCard({
   label,
   value,
   sub,
-  trend,
+  tone,
 }: {
-  tone: string
-  icon: string
   label: string
-  value: string | number
-  sub?: string
-  trend?: string | null
+  value: number
+  sub: string
+  tone: "amber" | "emerald" | "rose"
 }) {
+  const dot = {
+    amber: "bg-[oklch(0.68_0.15_65)]",
+    emerald: "bg-[oklch(0.58_0.13_160)]",
+    rose: "bg-[oklch(0.62_0.17_25)]",
+  }[tone]
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between">
-        <div
-          className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-lg",
-            tone
-          )}
+    <Card className="gap-[18px] p-[22px]">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-bold text-muted-foreground">{label}</span>
+        <span
+          className={`tone-${tone} flex size-9 items-center justify-center rounded-xl`}
         >
-          <Icon name={icon} size={20} />
-        </div>
-        {trend != null && (
-          <div className={cn(
-            "flex items-center gap-1 text-[12px] font-medium",
-            Number(trend) >= 0
-              ? "text-[oklch(0.5_0.13_155)]"
-              : "text-[oklch(0.5_0.18_25)]"
-          )}>
-            <Icon name={Number(trend) >= 0 ? "trendUp" : "trendUp"} size={13} />
-            <span>{Number(trend) >= 0 ? "+" : ""}{trend}%</span>
-          </div>
-        )}
+          <span className={cn("size-2.5 rounded-full", dot)} />
+        </span>
       </div>
-      <div className="mt-4">
-        <div className="text-[13px] text-[var(--muted-foreground)]">{label}</div>
-        <div className="tabular mt-0.5 text-[28px] font-bold tracking-tight">
-          {typeof value === "number" ? value.toLocaleString("ar-SA") : value}
-        </div>
-        {sub && (
-          <div className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">{sub}</div>
-        )}
+      <div className="flex items-baseline gap-2">
+        <span className="tabular text-[44px] leading-none font-extrabold">
+          {fmt(value)}
+        </span>
+        <span className="text-[13px] text-muted-foreground">{sub}</span>
       </div>
     </Card>
   )
 }
 
-/* ── Bar chart ────────────────────────────────────────────────────── */
-function BarChart({ data }: { data: DashboardChartEntry[] }) {
+/* ── Chart ────────────────────────────────────────────────────────── */
+const SERIES = [
+  { key: "rejected", label: "مرفوضة", color: "bg-chart-3" },
+  { key: "shortlisted", label: "تم الترشيح", color: "bg-chart-2" },
+  { key: "new", label: "طلبات جديدة", color: "bg-chart-1" },
+] as const
+
+function StatusChart({ data }: { data: DashboardChartEntry[] }) {
   if (!data.length) {
     return (
-      <div className="flex h-48 items-center justify-center text-[13px] text-[var(--muted-foreground)]">
+      <div className="flex h-[220px] items-center justify-center text-sm text-muted-foreground">
         لا توجد بيانات في هذه الفترة
       </div>
     )
   }
-
-  const max = Math.max(...data.map((d) => d.new + d.shortlisted + d.rejected), 1)
-
-  const formatDate = (iso: string) => {
-    const d = new Date(iso)
-    return d.getDate().toString()
-  }
-
-  const monthLabel = (iso: string) => {
-    const d = new Date(iso)
-    return d.toLocaleDateString("ar-SA", { month: "long" })
-  }
+  const max = Math.max(
+    ...data.flatMap((d) => [d.new, d.shortlisted, d.rejected]),
+    1
+  )
+  // Show at most ~14 day labels so dense periods stay readable
+  const labelEvery = Math.ceil(data.length / 14)
+  const day = (iso: string) => new Date(iso).getDate()
 
   return (
-    <div>
-      <div className="flex h-48 items-end gap-2" dir="ltr">
+    <div className="flex flex-col gap-3">
+      <div
+        role="img"
+        aria-label="أعمدة الطلبات اليومية: جديدة، تم الترشيح، مرفوضة"
+        className="relative h-[220px] border-b border-border bg-[linear-gradient(var(--border)_1px,transparent_1px)] bg-[size:100%_55px]"
+      >
+        <div dir="ltr" className="absolute inset-0 flex items-end gap-1.5 px-1">
+          {data.map((d) => (
+            <Tooltip key={d.date}>
+              <TooltipTrigger asChild>
+                <div className="flex h-full flex-1 items-end justify-center gap-[3px]">
+                  {SERIES.map((s) => (
+                    <span
+                      key={s.key}
+                      className={cn("w-full max-w-[9px] rounded-t", s.color)}
+                      style={{ height: `${(d[s.key] / max) * 100}%` }}
+                    />
+                  ))}
+                </div>
+              </TooltipTrigger>
+              <TooltipContent>
+                <div className="flex flex-col gap-0.5 text-xs">
+                  <span className="font-bold">
+                    {new Date(d.date).toLocaleDateString("ar-SA", {
+                      day: "numeric",
+                      month: "long",
+                    })}
+                  </span>
+                  <span>جديدة: {d.new}</span>
+                  <span>تم الترشيح: {d.shortlisted}</span>
+                  <span>مرفوضة: {d.rejected}</span>
+                </div>
+              </TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
+      </div>
+      <div dir="ltr" className="flex gap-1.5 px-1" aria-hidden="true">
         {data.map((d, i) => (
-          <div key={i} className="flex flex-1 flex-col items-center gap-2">
-            <div className="flex h-40 w-full items-end justify-center gap-0.5">
-              <div
-                className="w-3 rounded-t-sm bg-[oklch(0.85_0.08_230)]"
-                style={{ height: `${(d.rejected / max) * 100}%` }}
-              />
-              <div
-                className="w-3 rounded-t-sm bg-[oklch(0.78_0.1_155)]"
-                style={{ height: `${(d.shortlisted / max) * 100}%` }}
-              />
-              <div
-                className="w-3 rounded-t-sm bg-[var(--primary)]"
-                style={{ height: `${(d.new / max) * 100}%` }}
-              />
-            </div>
-            <div className="tabular text-[11px] text-[var(--muted-foreground)]">
-              {formatDate(d.date)}
-            </div>
-          </div>
+          <span
+            key={d.date}
+            className="tabular flex-1 text-center text-[11px] text-muted-foreground"
+          >
+            {i % labelEvery === 0 ? day(d.date) : ""}
+          </span>
         ))}
       </div>
-      {data[0] && (
-        <div className="mb-2 text-center text-[11px] text-[var(--muted-foreground)]">
-          {monthLabel(data[0].date)}
-        </div>
-      )}
-      <div className="mt-2 flex items-center gap-5 text-[12px] text-[var(--muted-foreground)]">
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[var(--primary)]" />
-          طلبات جديدة
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[oklch(0.78_0.1_155)]" />
-          تم الترشيح
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm bg-[oklch(0.85_0.08_230)]" />
-          مرفوضة
-        </span>
+      <div className="flex flex-wrap gap-5 text-[13px] text-muted-foreground">
+        {[...SERIES].reverse().map((s) => (
+          <span key={s.key} className="flex items-center gap-2">
+            <span className={cn("size-2.5 rounded-[3px]", s.color)} />
+            {s.label}
+          </span>
+        ))}
       </div>
     </div>
   )
 }
 
-/* ── Top departments ──────────────────────────────────────────────── */
+/* ── Departments ──────────────────────────────────────────────────── */
+const DEPT_SHADES = [
+  "bg-[oklch(0.58_0.2_30)]",
+  "bg-[oklch(0.63_0.19_30)]",
+  "bg-[oklch(0.7_0.15_32)]",
+  "bg-[oklch(0.78_0.11_35)]",
+]
+
 function TopDepartments({ data }: { data: DashboardDepartment[] }) {
   if (!data.length) {
     return (
-      <div className="py-6 text-center text-[13px] text-[var(--muted-foreground)]">
+      <p className="py-6 text-center text-sm text-muted-foreground">
         لا توجد بيانات
-      </div>
+      </p>
     )
   }
-
   const max = Math.max(...data.map((d) => d.count), 1)
-
   return (
-    <div className="space-y-3">
+    <ul className="flex flex-col gap-[18px]">
       {data.map((d, i) => (
-        <div key={d.departmentId}>
-          <div className="mb-1 flex items-center justify-between text-[12.5px]">
-            <span>{d.name}</span>
-            <span className="tabular text-[var(--muted-foreground)]">{d.count}</span>
+        <li key={d.departmentId} className="flex flex-col gap-2">
+          <div className="flex justify-between text-sm">
+            <span className="font-bold">{d.name}</span>
+            <span className="tabular text-muted-foreground">
+              {fmt(d.count)}
+            </span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--muted)]">
+          <div
+            className="h-2 overflow-hidden rounded-full bg-muted"
+            role="progressbar"
+            aria-label={d.name}
+            aria-valuenow={d.count}
+            aria-valuemin={0}
+            aria-valuemax={max}
+          >
             <div
-              className="h-full rounded-full bg-[var(--primary)]"
-              style={{
-                width: `${(d.count / max) * 100}%`,
-                opacity: 0.7 + (i === 0 ? 0.3 : 0),
-              }}
+              className={cn(
+                "h-full rounded-full",
+                DEPT_SHADES[Math.min(i, DEPT_SHADES.length - 1)]
+              )}
+              style={{ width: `${(d.count / max) * 100}%` }}
             />
           </div>
-        </div>
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }
 
-/* ── Recent requests table ────────────────────────────────────────── */
-function RecentRequests({
-  data,
-  q,
-}: {
-  data: DashboardRecentRequest[]
-  q: string
-}) {
-  const filtered = data.filter(
-    (r) =>
-      !q ||
-      r.applicant.name.includes(q) ||
-      r.applicant.email.includes(q) ||
-      r.jobAd?.adTitle.includes(q)
+/* ── Export ───────────────────────────────────────────────────────── */
+async function exportReport(data: DashboardData, periodLabel: string) {
+  const XLSX = await import("xlsx")
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet([
+      { المؤشر: "إجمالي الطلبات", القيمة: data.stats.totalRequests },
+      { المؤشر: "قيد المراجعة", القيمة: data.stats.underReview },
+      { المؤشر: "مقابلات مجدولة", القيمة: data.stats.scheduledInterviews },
+      { المؤشر: "طلبات مرفوضة", القيمة: data.stats.rejected },
+    ]),
+    "المؤشرات"
   )
-
-  if (!filtered.length) {
-    return (
-      <div className="py-8 text-center text-[13px] text-[var(--muted-foreground)]">
-        لا توجد طلبات
-      </div>
-    )
-  }
-
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[580px]">
-        <thead>
-          <tr>
-            <Th>المتقدم</Th>
-            <Th>الوظيفة</Th>
-            <Th>الرقم المرجعي</Th>
-            <Th>الحالة</Th>
-            <Th>الإجراءات</Th>
-          </tr>
-        </thead>
-        <tbody>
-          {filtered.map((r) => (
-            <tr key={r.id} className="row">
-              <Td>
-                <div className="flex items-center gap-3">
-                  <Avatar name={r.applicant.name} />
-                  <div>
-                    <div className="font-medium">{r.applicant.name}</div>
-                    <div className="text-[12px] text-[var(--muted-foreground)]">
-                      {r.applicant.email}
-                    </div>
-                  </div>
-                </div>
-              </Td>
-              <Td>{r.jobAd?.adTitle ?? "—"}</Td>
-              <Td>
-                <span className="tabular text-[12.5px] text-[var(--muted-foreground)]">
-                  {r.referenceNumber ?? "—"}
-                </span>
-              </Td>
-              <Td>
-                <Badge tone={STATUS_META[r.status]?.tone as any}>
-                  {STATUS_META[r.status]?.label ?? r.status}
-                </Badge>
-              </Td>
-              <Td>
-                <div className="flex items-center gap-1">
-                  <Btn variant="ghost" size="iconSm">
-                    <Icon name="eye" size={15} />
-                  </Btn>
-                  <Btn variant="ghost" size="iconSm">
-                    <Icon
-                      name="check"
-                      size={15}
-                      className="text-[oklch(0.5_0.13_155)]"
-                    />
-                  </Btn>
-                </div>
-              </Td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      data.chart.map((c) => ({
+        التاريخ: c.date,
+        جديدة: c.new,
+        "تم الترشيح": c.shortlisted,
+        مرفوضة: c.rejected,
+      }))
+    ),
+    periodLabel
   )
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      data.topDepartments.map((d) => ({
+        القسم: d.name,
+        "عدد الطلبات": d.count,
+      }))
+    ),
+    "الأقسام"
+  )
+  XLSX.writeFile(wb, "dashboard-report.xlsx")
 }
 
-/* ── Skeleton loader ──────────────────────────────────────────────── */
-function StatSkeleton() {
-  return (
-    <Card className="p-5">
-      <div className="h-11 w-11 animate-pulse rounded-lg bg-[var(--muted)]" />
-      <div className="mt-4 space-y-2">
-        <div className="h-3 w-24 animate-pulse rounded bg-[var(--muted)]" />
-        <div className="h-8 w-16 animate-pulse rounded bg-[var(--muted)]" />
-      </div>
-    </Card>
-  )
-}
-
-/* ── Dashboard page ───────────────────────────────────────────────── */
+/* ── Page ─────────────────────────────────────────────────────────── */
 export function DashboardPage() {
-  const [q, setQ] = useState("")
-  const [chartDays, setChartDays] = useState(30)
-  const { data, isLoading, isError } = useDashboard(chartDays)
+  const [days, setDays] = useState<number>(30)
+  const { data, isLoading, isError } = useDashboard(days)
+  const { user } = useApp()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const queryClient = useQueryClient()
+  const period = PERIODS.find((p) => p.days === days) ?? PERIODS[1]
+
+  const shortlist = useUpdateRequestStatus(
+    () => {
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+      toast({ title: "تم ترشيح المتقدم", tone: "success" })
+    },
+    () => toast({ title: "تعذّر تحديث الحالة", tone: "error" })
+  )
 
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="chart"
         title="لوحة المعلومات"
-        desc="نظرة شاملة على أداء التوظيف لهذا الشهر"
+        description="نظرة شاملة على أداء التوظيف لهذا الشهر"
         actions={
           <>
-            <Btn variant="outline">
-              <Icon name="download" size={14} /> تصدير التقرير
-            </Btn>
-            <Btn>
-              <Icon name="plus" size={14} /> نشر وظيفة
-            </Btn>
+            <Button
+              variant="outline"
+              size="lg"
+              disabled={!data}
+              onClick={() => data && exportReport(data, period.long)}
+            >
+              <Download />
+              تصدير التقرير
+            </Button>
+            {user?.role === "super_admin" && (
+              <Button asChild size="lg">
+                <Link to="/jobs">
+                  <Plus />
+                  نشر وظيفة
+                </Link>
+              </Button>
+            )}
           </>
         }
       />
 
-      {/* ── Stat cards ──────────────────────────────────────────────── */}
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {isLoading ? (
-          Array.from({ length: 4 }).map((_, i) => <StatSkeleton key={i} />)
-        ) : isError ? (
-          <div className="col-span-4 py-4 text-center text-[13px] text-[var(--muted-foreground)]">
-            تعذّر تحميل البيانات
-          </div>
-        ) : (
-          <>
-            <StatCard
-              tone="tone-sky"
-              icon="users"
-              label="إجمالي الطلبات"
-              value={data!.stats.totalRequests}
-              sub="هذا الشهر"
-              trend={data!.stats.totalRequestsTrend != null ? String(data!.stats.totalRequestsTrend) : null}
-            />
-            <StatCard
-              tone="tone-amber"
-              icon="clock"
-              label="قيد المراجعة"
-              value={data!.stats.underReview}
-              sub="بانتظار الرد"
-            />
-            <StatCard
-              tone="tone-emerald"
-              icon="calendar"
-              label="مقابلات مجدولة"
-              value={data!.stats.scheduledInterviews}
-              sub="إجمالي المقابلات"
-            />
-            <StatCard
-              tone="tone-rose"
-              icon="ban"
-              label="طلبات مرفوضة"
-              value={data!.stats.rejected}
-              sub="إجمالي الرفض"
-            />
-          </>
-        )}
-      </div>
+      {/* KPIs */}
+      {isError ? (
+        <Card className="p-6 text-center text-sm text-muted-foreground">
+          تعذّر تحميل البيانات
+        </Card>
+      ) : (
+        <div className="grid [grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))] gap-4">
+          {isLoading || !data ? (
+            Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-[136px] rounded-2xl" />
+            ))
+          ) : (
+            <>
+              <HeroStat
+                value={data.stats.totalRequests}
+                trend={data.stats.totalRequestsTrend}
+              />
+              <KpiCard
+                label="قيد المراجعة"
+                value={data.stats.underReview}
+                sub="بانتظار الرد"
+                tone="amber"
+              />
+              <KpiCard
+                label="مقابلات مجدولة"
+                value={data.stats.scheduledInterviews}
+                sub="إجمالي المقابلات"
+                tone="emerald"
+              />
+              <KpiCard
+                label="طلبات مرفوضة"
+                value={data.stats.rejected}
+                sub="إجمالي الرفض"
+                tone="rose"
+              />
+            </>
+          )}
+        </div>
+      )}
 
-      {/* ── Chart + departments ─────────────────────────────────────── */}
-      <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
+      {/* Chart + departments */}
+      <div className="flex flex-col gap-4 xl:flex-row">
+        <Card className="min-w-0 gap-5 p-6 xl:flex-[2]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle>توزيع الطلبات حسب الحالة</CardTitle>
-              <CardDesc>
-                {chartDays === 7 ? "آخر 7 أيام" : chartDays === 30 ? "آخر 30 يوماً" : "آخر 3 أشهر"}
-              </CardDesc>
+              <CardDescription>{period.long}</CardDescription>
             </div>
-            <DSelect
-              value={String(chartDays)}
-              onChange={(v) => setChartDays(Number(v))}
-              options={[
-                { value: "7", label: "آخر 7 أيام" },
-                { value: "30", label: "آخر 30 يوماً" },
-                { value: "90", label: "آخر 3 أشهر" },
-              ]}
-              className="w-32"
-            />
-          </CardHeader>
-          <CardBody>
-            {isLoading ? (
-              <div className="h-48 animate-pulse rounded-lg bg-[var(--muted)]" />
-            ) : (
-              <BarChart data={data?.chart ?? []} />
-            )}
-          </CardBody>
+            <div
+              role="group"
+              aria-label="الفترة"
+              className="flex gap-0.5 rounded-full bg-muted p-1"
+            >
+              {PERIODS.map((p) => (
+                <button
+                  key={p.days}
+                  type="button"
+                  aria-pressed={p.days === days}
+                  onClick={() => setDays(p.days)}
+                  className={cn(
+                    "h-9 rounded-full px-3.5 text-[13px] transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring",
+                    p.days === days
+                      ? "bg-card font-bold text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {isLoading ? (
+            <Skeleton className="h-[260px] rounded-xl" />
+          ) : (
+            <StatusChart data={data?.chart ?? []} />
+          )}
         </Card>
 
-        <Card>
-          <CardHeader>
-            <div>
-              <CardTitle>الأقسام الأكثر طلباً</CardTitle>
-              <CardDesc>حسب حجم الطلبات المفتوحة</CardDesc>
+        <Card className="min-w-0 gap-5 p-6 xl:flex-1">
+          <div>
+            <CardTitle>الأقسام الأكثر طلباً</CardTitle>
+            <CardDescription>حسب حجم الطلبات المفتوحة</CardDescription>
+          </div>
+          {isLoading ? (
+            <div className="flex flex-col gap-4">
+              {Array.from({ length: 4 }, (_, i) => (
+                <Skeleton key={i} className="h-9 rounded-lg" />
+              ))}
             </div>
-          </CardHeader>
-          <CardBody>
-            {isLoading ? (
-              <div className="space-y-3">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <div key={i} className="space-y-1">
-                    <div className="h-3 w-32 animate-pulse rounded bg-[var(--muted)]" />
-                    <div className="h-2 w-full animate-pulse rounded-full bg-[var(--muted)]" />
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <TopDepartments data={data?.topDepartments ?? []} />
-            )}
-          </CardBody>
+          ) : (
+            <TopDepartments data={data?.topDepartments ?? []} />
+          )}
         </Card>
       </div>
 
-      {/* ── Recent requests ─────────────────────────────────────────── */}
-      <Card>
-        <CardHeader>
-          <div className="flex items-center gap-2">
-            <Icon
-              name="list"
-              size={18}
-              className="text-[var(--muted-foreground)]"
-            />
-            <div>
-              <CardTitle>أحدث طلبات التوظيف</CardTitle>
-              <CardDesc>أحدث 4 طلبات وردت إلى النظام</CardDesc>
-            </div>
+      {/* Recent requests */}
+      <Card className="overflow-hidden">
+        <CardHeader className="pb-5">
+          <div>
+            <CardTitle>أحدث طلبات التوظيف</CardTitle>
+            <CardDescription>أحدث 4 طلبات وردت إلى النظام</CardDescription>
           </div>
-          <div className="w-[220px]">
-            <DInput
-              placeholder="بحث…"
-              icon={<Icon name="search" size={14} />}
-              onChange={(e) => setQ(e.target.value)}
-            />
-          </div>
+          <Button
+            asChild
+            variant="link"
+            className="min-h-11 font-bold text-foreground"
+          >
+            <Link to="/incoming">
+              عرض الكل
+              <ArrowLeft />
+            </Link>
+          </Button>
         </CardHeader>
         {isLoading ? (
-          <div className="p-6 space-y-3">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-10 animate-pulse rounded-lg bg-[var(--muted)]" />
+          <div className="flex flex-col gap-3 p-6">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-12 rounded-xl" />
             ))}
           </div>
+        ) : !data?.recentRequests.length ? (
+          <p className="border-t border-border/70 py-10 text-center text-sm text-muted-foreground">
+            لا توجد طلبات
+          </p>
         ) : (
-          <RecentRequests data={data?.recentRequests ?? []} q={q} />
+          <Table className="min-w-[720px]">
+            <TableHeader className="bg-muted/50">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="first:ps-6">المتقدم</TableHead>
+                <TableHead>الوظيفة</TableHead>
+                <TableHead>الرقم المرجعي</TableHead>
+                <TableHead>الحالة</TableHead>
+                <TableHead className="text-end last:pe-6">الإجراءات</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.recentRequests.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell className="first:ps-6">
+                    <div className="flex items-center gap-3">
+                      <Avatar name={r.applicant.name} shape="circle" />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-bold">
+                          {r.applicant.name}
+                        </span>
+                        <span className="text-[12.5px] text-muted-foreground">
+                          {r.applicant.email}
+                        </span>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {r.jobAd?.adTitle ?? "—"}
+                  </TableCell>
+                  <TableCell
+                    dir="ltr"
+                    className="text-end font-mono text-[13px] text-muted-foreground"
+                  >
+                    {r.referenceNumber ?? "—"}
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge status={r.status} />
+                  </TableCell>
+                  <TableCell className="last:pe-6">
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`عرض تفاصيل ${r.applicant.name}`}
+                        onClick={() => navigate(`/incoming?request=${r.id}`)}
+                      >
+                        <Eye />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`ترشيح ${r.applicant.name}`}
+                        className="text-[oklch(0.5_0.13_155)]"
+                        disabled={
+                          r.status === "shortlisted" || shortlist.isPending
+                        }
+                        onClick={() =>
+                          shortlist.mutate({ id: r.id, status: "shortlisted" })
+                        }
+                      >
+                        <Check />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         )}
       </Card>
     </div>

@@ -1,7 +1,9 @@
-export function useOpenCv() {
-  const openCv = (storedUrl: string) => {
-    window.open(storedUrl, "_blank", "noopener,noreferrer");
-  };
+import { useCallback } from "react"
 
-  return { openCv };
+export function useOpenCv() {
+  const openCv = useCallback((storedUrl: string) => {
+    window.open(storedUrl, "_blank", "noopener,noreferrer")
+  }, [])
+
+  return { openCv }
 }

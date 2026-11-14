@@ -1,31 +1,334 @@
-import { useState, useMemo, useEffect } from "react"
+import { useMemo, useState } from "react"
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  Loader2,
+  Plus,
+  Settings2,
+  Trash2,
+  X,
+} from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useApp } from "@/context/AppContext"
-import { PageHeader, Btn, DInput, DLabel, Th, Td } from "@/components/shell"
-import { DDialog } from "@/components/ui/ddialog"
-import { DSwitch } from "@/components/ui/dswitch"
-import { Icon } from "@/components/icons"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
-  useJobTitlesSettings,
+  useCreateDepartment,
+  useCreateGeneralSpecialty,
   useCreateJobTitle,
-  useDeleteJobTitle,
-  useQualificationTypesSettings,
+  useCreateProfessionalGrade,
   useCreateQualificationType,
+  useDeleteDepartment,
+  useDeleteJobTitle,
   useDeleteQualificationType,
   useDepartmentsSettings,
-  useCreateDepartment,
-  useUpdateDepartment,
-  useDeleteDepartment,
-  useProfessionalGradesSettings,
-  useCreateProfessionalGrade,
-  useToggleProfessionalGrade,
   useGeneralSpecialtiesSettings,
-  useCreateGeneralSpecialty,
+  useJobTitlesSettings,
+  useProfessionalGradesSettings,
+  useQualificationTypesSettings,
   useToggleGeneralSpecialty,
+  useToggleJobTitle,
+  useToggleProfessionalGrade,
+  useToggleQualificationType,
+  useUpdateDepartment,
 } from "@/hooks/useSettings"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { PageHeader } from "@/components/common/page-header"
+import { ConfirmDialog } from "@/components/common/confirm-dialog"
+import { FormField } from "@/components/common/form-section"
 
-/* ── Shared: pill chip with active/inactive toggle ─────────────────── */
+/* ── Shared: name-only "add" dialog ───────────────────────────────── */
+interface AddNameDialogProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  label: string
+  placeholder: string
+  onSubmit: (name: string) => void
+  isPending: boolean
+  extra?: React.ReactNode
+}
+
+/** Lives inside DialogContent, so its state resets each time the dialog closes. */
+function AddNameForm({
+  onClose,
+  title,
+  label,
+  placeholder,
+  onSubmit,
+  isPending,
+  extra,
+}: Omit<AddNameDialogProps, "open">) {
+  const [name, setName] = useState("")
+  const [error, setError] = useState("")
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) return setError(`${label} مطلوب`)
+    onSubmit(name.trim())
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <DialogHeader>
+        <DialogTitle>{title}</DialogTitle>
+      </DialogHeader>
+      <FormField label={label} htmlFor="add-name" required error={error}>
+        <Input
+          id="add-name"
+          placeholder={placeholder}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+          aria-invalid={!!error || undefined}
+        />
+      </FormField>
+      {extra}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          إلغاء
+        </Button>
+        <Button type="submit" disabled={isPending}>
+          {isPending && <Loader2 className="animate-spin" />}
+          {isPending ? "جاري الإضافة…" : "إضافة"}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
+function AddNameDialog({ open, ...props }: AddNameDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && props.onClose()}>
+      <DialogContent>
+        <AddNameForm {...props} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function SectionCard({
+  title,
+  description,
+  action,
+  children,
+}: {
+  title: string
+  description: string
+  action: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-xl font-extrabold">{title}</h2>
+          <p className="text-[13.5px] text-muted-foreground">{description}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/* ── Flat toggle list (job titles / qualification types) ──────────── */
+interface ListItem {
+  id: string
+  label: string
+  isActive: boolean
+}
+
+function ToggleListTab({
+  title,
+  description,
+  data,
+  isLoading,
+  emptyMsg,
+  addLabel,
+  addTitle,
+  addFieldLabel,
+  addPlaceholder,
+  onCreate,
+  onToggle,
+  onDelete,
+  isCreating,
+  isDeleting,
+}: {
+  title: string
+  description: string
+  data: ListItem[]
+  isLoading: boolean
+  emptyMsg: string
+  addLabel: string
+  addTitle: string
+  addFieldLabel: string
+  addPlaceholder: string
+  onCreate: (name: string, done: () => void) => void
+  onToggle: (id: string, isActive: boolean) => void
+  onDelete: (id: string, done: () => void) => void
+  isCreating: boolean
+  isDeleting: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [deleting, setDeleting] = useState<ListItem | null>(null)
+
+  return (
+    <SectionCard
+      title={title}
+      description={description}
+      action={
+        <Button onClick={() => setOpen(true)}>
+          <Plus />
+          {addLabel}
+        </Button>
+      }
+    >
+      {isLoading ? (
+        <div className="grid [grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2.5">
+          {Array.from({ length: 4 }, (_, i) => (
+            <Skeleton key={i} className="h-[60px] rounded-2xl" />
+          ))}
+        </div>
+      ) : data.length === 0 ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          {emptyMsg}
+        </p>
+      ) : (
+        <ul className="grid [grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-2.5">
+          {data.map((item) => (
+            <li
+              key={item.id}
+              className="flex min-h-[60px] items-center gap-3 rounded-2xl border border-border py-2 ps-[18px] pe-2"
+            >
+              <span
+                className={cn(
+                  "flex-1 text-[14.5px] font-bold",
+                  !item.isActive && "text-muted-foreground"
+                )}
+              >
+                {item.label}
+              </span>
+              <Switch
+                checked={item.isActive}
+                onCheckedChange={(v) => onToggle(item.id, v)}
+                aria-label={`${item.isActive ? "تعطيل" : "تفعيل"} ${item.label}`}
+              />
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`حذف ${item.label}`}
+                className="text-muted-foreground hover:text-destructive-foreground"
+                onClick={() => setDeleting(item)}
+              >
+                <Trash2 />
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <AddNameDialog
+        open={open}
+        onClose={() => setOpen(false)}
+        title={addTitle}
+        label={addFieldLabel}
+        placeholder={addPlaceholder}
+        onSubmit={(name) => onCreate(name, () => setOpen(false))}
+        isPending={isCreating}
+      />
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        description={
+          <>
+            هل أنت متأكد من حذف «{deleting?.label}»؟ لا يمكن التراجع عن هذا
+            الإجراء.
+          </>
+        }
+        pending={isDeleting}
+        onConfirm={() =>
+          deleting && onDelete(deleting.id, () => setDeleting(null))
+        }
+      />
+    </SectionCard>
+  )
+}
+
+function JobTitlesTab() {
+  const { data = [], isLoading } = useJobTitlesSettings()
+  const create = useCreateJobTitle()
+  const toggle = useToggleJobTitle()
+  const remove = useDeleteJobTitle()
+  return (
+    <ToggleListTab
+      title="المسميات الوظيفية"
+      description="المسميات الوظيفية المتاحة عند إنشاء الوظائف"
+      data={data.map((t) => ({
+        id: t.id,
+        label: t.title,
+        isActive: t.isActive,
+      }))}
+      isLoading={isLoading}
+      emptyMsg="لا توجد مسميات وظيفية بعد"
+      addLabel="إضافة مسمى"
+      addTitle="إضافة مسمى وظيفي"
+      addFieldLabel="المسمى الوظيفي"
+      addPlaceholder="مثال: مهندس برمجيات"
+      onCreate={(title, done) => create.mutate({ title }, { onSuccess: done })}
+      onToggle={(id, isActive) => toggle.mutate({ id, isActive })}
+      onDelete={(id, done) => remove.mutate(id, { onSuccess: done })}
+      isCreating={create.isPending}
+      isDeleting={remove.isPending}
+    />
+  )
+}
+
+function QualificationTypesTab() {
+  const { data = [], isLoading } = useQualificationTypesSettings()
+  const create = useCreateQualificationType()
+  const toggle = useToggleQualificationType()
+  const remove = useDeleteQualificationType()
+  return (
+    <ToggleListTab
+      title="أنواع المؤهلات"
+      description="أنواع المؤهلات الأكاديمية المتاحة في نماذج التقديم"
+      data={data.map((t) => ({
+        id: t.id,
+        label: t.name,
+        isActive: t.isActive,
+      }))}
+      isLoading={isLoading}
+      emptyMsg="لا توجد أنواع مؤهلات بعد"
+      addLabel="إضافة نوع"
+      addTitle="إضافة نوع مؤهل"
+      addFieldLabel="اسم نوع المؤهل"
+      addPlaceholder="مثال: بكالوريوس"
+      onCreate={(name, done) => create.mutate({ name }, { onSuccess: done })}
+      onToggle={(id, isActive) => toggle.mutate({ id, isActive })}
+      onDelete={(id, done) => remove.mutate(id, { onSuccess: done })}
+      isCreating={create.isPending}
+      isDeleting={remove.isPending}
+    />
+  )
+}
+
+/* ── Departments ──────────────────────────────────────────────────── */
 function Chip({
   label,
   isActive,
@@ -38,552 +341,349 @@ function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium shadow-sm transition-all",
+        "flex h-[34px] items-center gap-1 rounded-full ps-3 pe-1.5 text-[13px] font-bold",
         isActive
-          ? "border-border bg-background"
-          : "border-dashed border-border/60 bg-muted/40 text-muted-foreground"
+          ? "bg-muted"
+          : "border border-dashed border-border bg-transparent text-muted-foreground"
       )}
     >
-      {!isActive && (
-        <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />
-      )}
-      <span className={cn(!isActive && "opacity-60")}>{label}</span>
+      {label}
       <button
         type="button"
         onClick={onToggle}
+        aria-label={`${isActive ? "تعطيل" : "تفعيل"} ${label}`}
         title={isActive ? "تعطيل" : "تفعيل"}
-        className={cn(
-          "rounded-full p-0.5 transition-colors",
-          isActive
-            ? "text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-            : "text-primary/60 hover:bg-primary/10 hover:text-primary"
-        )}
+        className="flex size-[26px] items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-card hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <Icon name={isActive ? "x" : "check"} size={11} />
+        {isActive ? <X className="size-3.5" /> : <Check className="size-3.5" />}
       </button>
     </span>
   )
 }
 
-/* ── Shared: simple name-only dialog ──────────────────────────────── */
-function AddNameDialog({
-  open,
-  onClose,
+function ChipGroup({
   title,
-  label,
-  placeholder,
-  onSubmit,
-  isPending,
-  extra,
-}: {
-  open: boolean
-  onClose: () => void
-  title: string
-  label: string
-  placeholder: string
-  onSubmit: (name: string) => void
-  isPending: boolean
-  extra?: React.ReactNode
-}) {
-  const [name, setName] = useState("")
-  const [error, setError] = useState("")
-
-  useEffect(() => {
-    if (!open) { setName(""); setError("") }
-  }, [open])
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
-    if (!name.trim()) { setError(`${label} مطلوب`); return }
-    onSubmit(name.trim())
-  }
-
-  return (
-    <DDialog open={open} onClose={onClose} size="sm">
-      <form onSubmit={submit}>
-        <div className="border-b border-border p-5">
-          <h2 className="text-[16px] font-semibold">{title}</h2>
-        </div>
-        <div className="space-y-4 p-5">
-          {error && <p className="text-[13px] text-destructive">{error}</p>}
-          <div className="space-y-1.5">
-            <DLabel required>{label}</DLabel>
-            <DInput
-              placeholder={placeholder}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-            />
-          </div>
-          {extra}
-        </div>
-        <div className="flex justify-end gap-2 border-t border-border p-4">
-          <Btn type="button" variant="outline" size="sm" onClick={onClose}>
-            إلغاء
-          </Btn>
-          <Btn type="submit" size="sm" disabled={isPending}>
-            {isPending ? "جاري الإضافة…" : "إضافة"}
-          </Btn>
-        </div>
-      </form>
-    </DDialog>
-  )
-}
-
-/* ── Shared: simple flat-list tab (job titles / qual types) ────────── */
-function SimpleListTab({
-  data,
-  isLoading,
-  emptyMsg,
-  headerDesc,
   addLabel,
-  addTitle,
-  addFieldLabel,
-  addPlaceholder,
-  onCreate,
-  onDelete,
-  isPending,
+  onAdd,
+  empty,
+  children,
 }: {
-  data: { id: string; label: string }[]
-  isLoading: boolean
-  emptyMsg: string
-  headerDesc: string
+  title: string
   addLabel: string
-  addTitle: string
-  addFieldLabel: string
-  addPlaceholder: string
-  onCreate: (name: string) => void
-  onDelete: (id: string) => void
-  isPending: boolean
+  onAdd: () => void
+  empty: string
+  children: React.ReactNode[]
 }) {
-  const [open, setOpen] = useState(false)
-
   return (
-    <>
-      <div className="mb-4 flex items-center justify-between">
-        <p className="text-[13.5px] text-muted-foreground">{headerDesc}</p>
-        <Btn size="sm" onClick={() => setOpen(true)}>
-          <Icon name="plus" size={14} />
+    <div className="flex flex-[1_1_280px] flex-col gap-3 rounded-2xl bg-card p-4">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-extrabold">{title}</span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-brand-soft-foreground"
+          onClick={onAdd}
+        >
+          <Plus />
           {addLabel}
-        </Btn>
+        </Button>
       </div>
-
-      <div className="overflow-hidden rounded-xl border border-border">
-        <table className="w-full text-start">
-          <thead>
-            <tr>
-              <Th>{addFieldLabel}</Th>
-              <Th className="w-16"></Th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              <tr>
-                <Td colSpan={2} className="py-10 text-center text-muted-foreground">
-                  جاري التحميل…
-                </Td>
-              </tr>
-            ) : data.length === 0 ? (
-              <tr>
-                <Td colSpan={2} className="py-10 text-center text-muted-foreground">
-                  {emptyMsg}
-                </Td>
-              </tr>
-            ) : (
-              data.map((item) => (
-                <tr key={item.id}>
-                  <Td>{item.label}</Td>
-                  <Td>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(item.id)}
-                      className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </Td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      <div className="flex min-h-[34px] flex-wrap gap-1.5">
+        {children.length ? (
+          children
+        ) : (
+          <span className="text-[12.5px] text-muted-foreground">{empty}</span>
+        )}
       </div>
-
-      <AddNameDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={addTitle}
-        label={addFieldLabel}
-        placeholder={addPlaceholder}
-        onSubmit={(name) => { onCreate(name); setOpen(false) }}
-        isPending={isPending}
-      />
-    </>
+    </div>
   )
 }
 
-/* ── Job Titles Tab ────────────────────────────────────────────────── */
-function JobTitlesTab() {
-  const { data: titles = [], isLoading } = useJobTitlesSettings()
-  const { mutate: create, isPending } = useCreateJobTitle()
-  const { mutate: remove } = useDeleteJobTitle()
-  return (
-    <SimpleListTab
-      data={titles.map((t) => ({ id: t.id, label: t.title }))}
-      isLoading={isLoading}
-      emptyMsg="لا توجد مسميات وظيفية بعد"
-      headerDesc="المسميات الوظيفية المتاحة عند إنشاء الوظائف"
-      addLabel="إضافة مسمى"
-      addTitle="إضافة مسمى وظيفي"
-      addFieldLabel="المسمى الوظيفي"
-      addPlaceholder="مثال: مهندس برمجيات"
-      onCreate={(name) => create({ title: name })}
-      onDelete={(id) => remove(id)}
-      isPending={isPending}
-    />
-  )
-}
-
-/* ── Qualification Types Tab ───────────────────────────────────────── */
-function QualificationTypesTab() {
-  const { data: types = [], isLoading } = useQualificationTypesSettings()
-  const { mutate: create, isPending } = useCreateQualificationType()
-  const { mutate: remove } = useDeleteQualificationType()
-  return (
-    <SimpleListTab
-      data={types.map((t) => ({ id: t.id, label: t.name }))}
-      isLoading={isLoading}
-      emptyMsg="لا توجد أنواع مؤهلات بعد"
-      headerDesc="أنواع المؤهلات الأكاديمية المتاحة في نماذج التقديم"
-      addLabel="إضافة نوع"
-      addTitle="إضافة نوع مؤهل"
-      addFieldLabel="اسم نوع المؤهل"
-      addPlaceholder="مثال: بكالوريوس"
-      onCreate={(name) => create({ name })}
-      onDelete={(id) => remove(id)}
-      isPending={isPending}
-    />
-  )
-}
-
-/* ── Departments hierarchical tab ─────────────────────────────────── */
 function DepartmentsTab() {
   const { data: departments = [], isLoading } = useDepartmentsSettings()
   const { data: allGrades = [] } = useProfessionalGradesSettings()
   const { data: allSpecialties = [] } = useGeneralSpecialtiesSettings()
 
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [openId, setOpenId] = useState<string | null>(null)
   const [addDeptOpen, setAddDeptOpen] = useState(false)
-  const [newDeptHasExtraSpecialties, setNewDeptHasExtraSpecialties] = useState(false)
-  const [addGradeForDept, setAddGradeForDept] = useState<string | null>(null)
-  const [addSpecialtyForDept, setAddSpecialtyForDept] = useState<string | null>(null)
+  const [newDeptExtra, setNewDeptExtra] = useState(false)
+  const [addGradeFor, setAddGradeFor] = useState<string | null>(null)
+  const [addSpecialtyFor, setAddSpecialtyFor] = useState<string | null>(null)
+  const [deleteDept, setDeleteDept] = useState<{
+    id: string
+    name: string
+  } | null>(null)
 
-  const { mutate: createDept, isPending: isDeptPending } = useCreateDepartment(() => {
-    setAddDeptOpen(false)
-    setNewDeptHasExtraSpecialties(false)
-  })
+  const { mutate: createDept, isPending: isDeptPending } = useCreateDepartment(
+    () => {
+      setAddDeptOpen(false)
+      setNewDeptExtra(false)
+    }
+  )
   const { mutate: updateDept } = useUpdateDepartment()
-  const { mutate: removeDept } = useDeleteDepartment()
-  const { mutate: createGrade, isPending: isGradePending } = useCreateProfessionalGrade(() =>
-    setAddGradeForDept(null)
-  )
+  const { mutate: removeDept, isPending: isRemoving } = useDeleteDepartment()
+  const { mutate: createGrade, isPending: isGradePending } =
+    useCreateProfessionalGrade(() => setAddGradeFor(null))
   const { mutate: toggleGrade } = useToggleProfessionalGrade()
-  const { mutate: createSpecialty, isPending: isSpecialtyPending } = useCreateGeneralSpecialty(() =>
-    setAddSpecialtyForDept(null)
-  )
+  const { mutate: createSpecialty, isPending: isSpecialtyPending } =
+    useCreateGeneralSpecialty(() => setAddSpecialtyFor(null))
   const { mutate: toggleSpecialty } = useToggleGeneralSpecialty()
 
-  const gradesByDept = useMemo(() => {
-    const map: Record<string, typeof allGrades> = {}
-    for (const g of allGrades) {
-      ;(map[g.departmentId] ??= []).push(g)
-    }
+  const byDept = <T extends { departmentId: string }>(list: T[]) => {
+    const map: Record<string, T[]> = {}
+    for (const x of list) (map[x.departmentId] ??= []).push(x)
     return map
-  }, [allGrades])
-
-  const specialtiesByDept = useMemo(() => {
-    const map: Record<string, typeof allSpecialties> = {}
-    for (const s of allSpecialties) {
-      ;(map[s.departmentId] ??= []).push(s)
-    }
-    return map
-  }, [allSpecialties])
-
-  function toggleExpand(id: string) {
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      next.has(id) ? next.delete(id) : next.add(id)
-      return next
-    })
   }
+  const gradesByDept = useMemo(() => byDept(allGrades), [allGrades])
+  const specialtiesByDept = useMemo(
+    () => byDept(allSpecialties),
+    [allSpecialties]
+  )
 
   return (
-    <>
-      <div className="mb-5 flex items-center justify-between">
-        <p className="text-[13.5px] text-muted-foreground">
-          الأقسام مع الدرجات الوظيفية والتخصصات العامة المرتبطة بها
-        </p>
-        <Btn size="sm" onClick={() => setAddDeptOpen(true)}>
-          <Icon name="plus" size={14} />
+    <SectionCard
+      title="الأقسام والتخصصات"
+      description="الأقسام مع الدرجات الوظيفية والتخصصات العامة المرتبطة بها"
+      action={
+        <Button onClick={() => setAddDeptOpen(true)}>
+          <Plus />
           إضافة قسم
-        </Btn>
-      </div>
-
+        </Button>
+      }
+    >
       {isLoading ? (
-        <div className="py-12 text-center text-muted-foreground text-[13.5px]">
-          جاري التحميل…
-        </div>
+        Array.from({ length: 3 }, (_, i) => (
+          <Skeleton key={i} className="h-16 rounded-[20px]" />
+        ))
       ) : departments.length === 0 ? (
-        <div className="py-14 text-center">
-          <Icon name="building2" size={36} className="mx-auto mb-3 text-muted-foreground opacity-30" />
-          <p className="text-[13.5px] text-muted-foreground">لا توجد أقسام بعد — ابدأ بإضافة قسم</p>
+        <div className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground">
+          <Building2 className="size-9 opacity-40" aria-hidden="true" />
+          <p className="text-sm">لا توجد أقسام بعد — ابدأ بإضافة قسم</p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {departments.map((dept) => {
-            const isOpen = expanded.has(dept.id)
-            const grades = gradesByDept[dept.id] ?? []
-            const specialties = specialtiesByDept[dept.id] ?? []
-
-            return (
-              <div
-                key={dept.id}
-                className="overflow-hidden rounded-xl border border-border transition-shadow hover:shadow-sm"
-              >
-                {/* ── Department header row ── */}
-                <div
-                  className="flex cursor-pointer items-center justify-between px-4 py-3.5 transition-colors hover:bg-accent/40"
-                  onClick={() => toggleExpand(dept.id)}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Icon
-                      name={isOpen ? "chevDown" : "chevRight"}
-                      size={14}
-                      className="shrink-0 text-muted-foreground"
-                    />
-                    <span className="font-semibold text-[14px]">{dept.name}</span>
-                    <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11.5px] text-muted-foreground">
+        departments.map((dept) => {
+          const open = openId === dept.id
+          const grades = gradesByDept[dept.id] ?? []
+          const specialties = specialtiesByDept[dept.id] ?? []
+          return (
+            <Collapsible
+              key={dept.id}
+              open={open}
+              onOpenChange={(o) => setOpenId(o ? dept.id : null)}
+              className={cn(
+                "overflow-hidden rounded-[20px] border transition-colors",
+                open
+                  ? "border-brand-dashed/70 bg-surface"
+                  : "border-border bg-card"
+              )}
+            >
+              <div className="flex min-h-16 items-center gap-3 py-3 ps-[18px] pe-3">
+                <CollapsibleTrigger className="flex flex-1 items-center gap-3.5 rounded-xl text-start outline-none focus-visible:ring-3 focus-visible:ring-ring">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-soft-foreground">
+                    <Settings2 className="size-[18px]" aria-hidden="true" />
+                  </span>
+                  <span className="flex flex-1 flex-col gap-0.5">
+                    <span className="text-[15.5px] font-extrabold">
+                      {dept.name}
+                    </span>
+                    <span className="text-[12.5px] text-muted-foreground">
                       {grades.length} درجة · {specialties.length} تخصص
                     </span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div
-                      className="flex items-center gap-2"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span className="text-[12px] text-muted-foreground">
-                        تخصصات إضافية
-                      </span>
-                      <DSwitch
-                        on={dept.hasExtraSpecialties}
-                        onChange={(v) => updateDept({ id: dept.id, hasExtraSpecialties: v })}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={(e) => { e.stopPropagation(); removeDept(dept.id) }}
-                      className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive"
-                      aria-label="حذف القسم"
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                {/* ── Expanded body ── */}
-                {isOpen && (
-                  <div className="border-t border-border bg-muted/20 px-5 py-4 space-y-5">
-
-                    {/* Professional Grades */}
-                    <div>
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <Icon name="layers" size={13} className="text-muted-foreground" />
-                          <span className="text-[12.5px] font-semibold text-muted-foreground tracking-wide">
-                            الدرجات الوظيفية
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setAddGradeForDept(dept.id)}
-                          className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-primary transition-colors hover:bg-primary/10"
-                        >
-                          <Icon name="plus" size={11} />
-                          إضافة درجة
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-2 min-h-[28px]">
-                        {grades.length === 0 ? (
-                          <span className="text-[12.5px] text-muted-foreground italic">
-                            لا توجد درجات بعد
-                          </span>
-                        ) : (
-                          grades.map((g) => (
-                            <Chip
-                              key={g.id}
-                              label={g.name}
-                              isActive={g.isActive}
-                              onToggle={() => toggleGrade({ id: g.id, isActive: !g.isActive })}
-                            />
-                          ))
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="border-t border-border/60" />
-
-                    {/* General Specialties */}
-                    <div>
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <Icon name="flask" size={13} className="text-muted-foreground" />
-                          <span className="text-[12.5px] font-semibold text-muted-foreground tracking-wide">
-                            التخصصات العامة
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setAddSpecialtyForDept(dept.id)}
-                          className="flex items-center gap-1 rounded-md px-2 py-1 text-[12px] text-primary transition-colors hover:bg-primary/10"
-                        >
-                          <Icon name="plus" size={11} />
-                          إضافة تخصص
-                        </button>
-                      </div>
-                      <div className="flex flex-wrap gap-2 min-h-[28px]">
-                        {specialties.length === 0 ? (
-                          <span className="text-[12.5px] text-muted-foreground italic">
-                            لا توجد تخصصات بعد
-                          </span>
-                        ) : (
-                          specialties.map((s) => (
-                            <Chip
-                              key={s.id}
-                              label={s.name}
-                              isActive={s.isActive}
-                              onToggle={() => toggleSpecialty({ id: s.id, isActive: !s.isActive })}
-                            />
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "size-[18px] shrink-0 text-muted-foreground transition-transform",
+                      open && "rotate-180"
+                    )}
+                    aria-hidden="true"
+                  />
+                </CollapsibleTrigger>
               </div>
-            )
-          })}
-        </div>
+              <CollapsibleContent>
+                <div className="flex flex-wrap gap-3.5 px-[18px] pt-1 pb-[18px]">
+                  <label className="flex flex-[1_1_100%] items-center justify-between gap-3 rounded-2xl bg-card px-4 py-3">
+                    <span className="flex flex-col gap-0.5">
+                      <span className="text-sm font-bold">تخصصات إضافية</span>
+                      <span className="text-xs text-muted-foreground">
+                        إظهار الدرجة والتخصص في نموذج التقديم لهذا القسم
+                      </span>
+                    </span>
+                    <Switch
+                      checked={dept.hasExtraSpecialties}
+                      onCheckedChange={(v) =>
+                        updateDept({ id: dept.id, hasExtraSpecialties: v })
+                      }
+                    />
+                  </label>
+                  <ChipGroup
+                    title="الدرجات الوظيفية"
+                    addLabel="إضافة درجة"
+                    empty="لا توجد درجات بعد"
+                    onAdd={() => setAddGradeFor(dept.id)}
+                  >
+                    {grades.map((g) => (
+                      <Chip
+                        key={g.id}
+                        label={g.name}
+                        isActive={g.isActive}
+                        onToggle={() =>
+                          toggleGrade({ id: g.id, isActive: !g.isActive })
+                        }
+                      />
+                    ))}
+                  </ChipGroup>
+                  <ChipGroup
+                    title="التخصصات العامة"
+                    addLabel="إضافة تخصص"
+                    empty="لا توجد تخصصات بعد"
+                    onAdd={() => setAddSpecialtyFor(dept.id)}
+                  >
+                    {specialties.map((s) => (
+                      <Chip
+                        key={s.id}
+                        label={s.name}
+                        isActive={s.isActive}
+                        onToggle={() =>
+                          toggleSpecialty({ id: s.id, isActive: !s.isActive })
+                        }
+                      />
+                    ))}
+                  </ChipGroup>
+                  <Button
+                    variant="ghost"
+                    className="basis-full justify-start px-1 text-destructive-foreground hover:bg-transparent hover:underline sm:basis-auto"
+                    onClick={() =>
+                      setDeleteDept({ id: dept.id, name: dept.name })
+                    }
+                  >
+                    <Trash2 />
+                    حذف القسم
+                  </Button>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          )
+        })
       )}
 
-      {/* Add Department */}
       <AddNameDialog
         open={addDeptOpen}
-        onClose={() => { setAddDeptOpen(false); setNewDeptHasExtraSpecialties(false) }}
+        onClose={() => {
+          setAddDeptOpen(false)
+          setNewDeptExtra(false)
+        }}
         title="إضافة قسم"
         label="اسم القسم"
         placeholder="مثال: الموارد البشرية"
         onSubmit={(name) =>
-          createDept({ name, hasExtraSpecialties: newDeptHasExtraSpecialties })
+          createDept({ name, hasExtraSpecialties: newDeptExtra })
         }
         isPending={isDeptPending}
         extra={
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
-            <span className="text-[13px]">تخصصات إضافية</span>
-            <DSwitch
-              on={newDeptHasExtraSpecialties}
-              onChange={setNewDeptHasExtraSpecialties}
-            />
-          </div>
+          <label className="flex items-center justify-between rounded-2xl border border-border px-4 py-3">
+            <span className="text-sm font-bold">تخصصات إضافية</span>
+            <Switch checked={newDeptExtra} onCheckedChange={setNewDeptExtra} />
+          </label>
         }
       />
-
-      {/* Add Professional Grade */}
       <AddNameDialog
-        open={addGradeForDept !== null}
-        onClose={() => setAddGradeForDept(null)}
+        open={addGradeFor !== null}
+        onClose={() => setAddGradeFor(null)}
         title="إضافة درجة وظيفية"
         label="اسم الدرجة الوظيفية"
         placeholder="مثال: مدير أول"
-        onSubmit={(name) => createGrade({ name, departmentId: addGradeForDept! })}
+        onSubmit={(name) =>
+          addGradeFor && createGrade({ name, departmentId: addGradeFor })
+        }
         isPending={isGradePending}
       />
-
-      {/* Add General Specialty */}
       <AddNameDialog
-        open={addSpecialtyForDept !== null}
-        onClose={() => setAddSpecialtyForDept(null)}
+        open={addSpecialtyFor !== null}
+        onClose={() => setAddSpecialtyFor(null)}
         title="إضافة تخصص عام"
         label="اسم التخصص"
         placeholder="مثال: هندسة البرمجيات"
-        onSubmit={(name) => createSpecialty({ name, departmentId: addSpecialtyForDept! })}
+        onSubmit={(name) =>
+          addSpecialtyFor &&
+          createSpecialty({ name, departmentId: addSpecialtyFor })
+        }
         isPending={isSpecialtyPending}
       />
-    </>
+      <ConfirmDialog
+        open={!!deleteDept}
+        onOpenChange={(o) => !o && setDeleteDept(null)}
+        description={
+          <>
+            هل أنت متأكد من حذف القسم «{deleteDept?.name}» مع درجاته وتخصصاته؟
+            لا يمكن التراجع عن هذا الإجراء.
+          </>
+        }
+        pending={isRemoving}
+        onConfirm={() =>
+          deleteDept &&
+          removeDept(deleteDept.id, { onSuccess: () => setDeleteDept(null) })
+        }
+      />
+    </SectionCard>
   )
 }
 
-/* ── Main Page ─────────────────────────────────────────────────────── */
+/* ── Page ─────────────────────────────────────────────────────────── */
+const TABS = [
+  { value: "job-titles", label: "المسميات الوظيفية", Content: JobTitlesTab },
+  {
+    value: "qual-types",
+    label: "أنواع المؤهلات",
+    Content: QualificationTypesTab,
+  },
+  { value: "departments", label: "الأقسام والتخصصات", Content: DepartmentsTab },
+]
+
 export function SettingsPage() {
   const { user } = useApp()
   const isSuperAdmin = user?.role === "super_admin"
 
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        icon="settings"
         title="الإعدادات"
-        desc="إدارة المسميات الوظيفية وأنواع المؤهلات والأقسام والدرجات والتخصصات"
+        description="إدارة المسميات الوظيفية وأنواع المؤهلات والأقسام والدرجات والتخصصات"
       />
 
-      <Tabs defaultValue="job-titles" dir="rtl">
-        <TabsList className="mb-6 h-auto w-full justify-start gap-1 rounded-xl border border-border bg-card p-1.5">
-          {isSuperAdmin && (
-            <TabsTrigger
-              value="job-titles"
-              className="gap-1.5 rounded-lg px-4 py-2 text-[13.5px]"
-            >
-              <Icon name="list" size={14} />
-              المسميات الوظيفية
-            </TabsTrigger>
-          )}
-          {isSuperAdmin && (
-            <TabsTrigger
-              value="qual-types"
-              className="gap-1.5 rounded-lg px-4 py-2 text-[13.5px]"
-            >
-              <Icon name="bold" size={14} />
-              أنواع المؤهلات
-            </TabsTrigger>
-          )}
-          {isSuperAdmin && (
-            <TabsTrigger
-              value="departments"
-              className="gap-1.5 rounded-lg px-4 py-2 text-[13.5px]"
-            >
-              <Icon name="building2" size={14} />
-              الأقسام والتخصصات
-            </TabsTrigger>
-          )}
-        </TabsList>
-
-        <div className="card-shadow rounded-xl border border-border bg-card p-5">
-          {isSuperAdmin && (
-            <TabsContent value="job-titles">
-              <JobTitlesTab />
+      {isSuperAdmin ? (
+        <Tabs
+          defaultValue="job-titles"
+          dir="rtl"
+          className="flex flex-col gap-6"
+        >
+          <TabsList className="h-auto max-w-full gap-1 self-start overflow-x-auto rounded-full border border-border bg-card p-[5px] group-data-horizontal/tabs:h-auto">
+            {TABS.map((t) => (
+              <TabsTrigger
+                key={t.value}
+                value={t.value}
+                className="h-11 flex-none rounded-full px-5 text-sm font-bold text-muted-foreground data-[state=active]:bg-ink data-[state=active]:text-ink-foreground data-active:bg-ink data-active:text-ink-foreground data-active:shadow-none"
+              >
+                {t.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {TABS.map(({ value, Content }) => (
+            <TabsContent key={value} value={value}>
+              <Content />
             </TabsContent>
-          )}
-          {isSuperAdmin && (
-            <TabsContent value="qual-types">
-              <QualificationTypesTab />
-            </TabsContent>
-          )}
-          {isSuperAdmin && (
-            <TabsContent value="departments">
-              <DepartmentsTab />
-            </TabsContent>
-          )}
-        </div>
-      </Tabs>
+          ))}
+        </Tabs>
+      ) : (
+        <section className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card py-16 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+            <Settings2 className="size-6" aria-hidden="true" />
+          </span>
+          <p className="text-lg font-extrabold">لا توجد إعدادات متاحة لحسابك</p>
+          <p className="max-w-sm text-sm text-muted-foreground">
+            يدير المشرف العام المسميات الوظيفية والأقسام والمؤهلات للمنصة.
+          </p>
+        </section>
+      )}
     </div>
   )
 }

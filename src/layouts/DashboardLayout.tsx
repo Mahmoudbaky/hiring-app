@@ -1,33 +1,49 @@
-import { useState } from "react"
-import { Outlet, useLocation } from "react-router-dom"
-import { Sidebar, Topbar } from "@/components/shell"
+import { Suspense, useState } from "react"
+import { Loader2 } from "lucide-react"
+import { Outlet } from "react-router-dom"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { AppSidebar, SidebarContent } from "@/components/layout/app-sidebar"
+import { AppTopbar } from "@/components/layout/app-topbar"
 
 export function DashboardLayout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const { pathname } = useLocation()
-  const page = pathname.replace(/^\//, "") || "dashboard"
+  const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
-    <div className="flex min-h-screen" dir="rtl">
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-20 bg-black/40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
+    <div className="flex min-h-screen bg-background">
+      <AppSidebar />
 
-      <Sidebar
-        page={page}
-        onCloseMobile={() => setSidebarOpen(false)}
-        isOpen={sidebarOpen}
-      />
+      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          className="w-[280px] max-w-[85vw] gap-0 border-0 p-0 sm:max-w-[280px]"
+        >
+          <SheetTitle className="sr-only">القائمة الرئيسية</SheetTitle>
+          <SidebarContent onNavigate={() => setMobileOpen(false)} />
+        </SheetContent>
+      </Sheet>
 
-      <main className="flex min-w-0 flex-1 flex-col">
-        <Topbar onMenuClick={() => setSidebarOpen(true)} />
-        <div className="flex-1 p-4 sm:p-6 lg:p-8">
-          <Outlet />
-        </div>
-      </main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <AppTopbar onMenuClick={() => setMobileOpen(true)} />
+        <main className="mx-auto w-full max-w-[1680px] flex-1 p-4 sm:p-6 lg:p-8">
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                className="flex min-h-[50vh] items-center justify-center"
+              >
+                <Loader2
+                  className="size-7 animate-spin text-primary"
+                  aria-hidden="true"
+                />
+                <span className="sr-only">جاري التحميل…</span>
+              </div>
+            }
+          >
+            <Outlet />
+          </Suspense>
+        </main>
+      </div>
     </div>
   )
 }

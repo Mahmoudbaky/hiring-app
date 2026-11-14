@@ -1,0 +1,64 @@
+import { useId } from "react"
+import { Link } from "react-router-dom"
+import { cn } from "@/lib/utils"
+
+/** The "ضم" mark: coral gradient tile with the D-and-dot glyph. */
+export function BrandMark({
+  size = 40,
+  className,
+}: {
+  size?: number
+  className?: string
+}) {
+  const id = useId()
+  return (
+    <svg
+      viewBox="0 0 40 40"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="oklch(0.68 0.19 30)" />
+          <stop offset="1" stopColor="oklch(0.55 0.18 20)" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="36" height="36" rx="10" fill={`url(#${id})`} />
+      <path
+        d="M12 14 L12 26 L20 26 A6 6 0 0 0 20 14 Z"
+        fill="#fff"
+        opacity="0.96"
+      />
+      <circle cx="27" cy="20" r="2.6" fill="#fff" opacity="0.9" />
+    </svg>
+  )
+}
+
+/** Logo used in public headers: mark + "ضم" + tagline. */
+export function BrandLogo({
+  className,
+  tagline = "منصة التوظيف",
+}: {
+  className?: string
+  tagline?: string | null
+}) {
+  return (
+    <Link
+      to="/"
+      className={cn(
+        "flex items-center gap-2.5 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring",
+        className
+      )}
+    >
+      <BrandMark />
+      <span className="text-lg font-extrabold">ضم</span>
+      {tagline && (
+        <span className="hidden text-[13px] text-muted-foreground sm:inline">
+          {tagline}
+        </span>
+      )}
+    </Link>
+  )
+}

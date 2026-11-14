@@ -1,359 +1,204 @@
 import { useRef, useState } from "react"
+import { Link } from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
+import { Check, Info, Loader2 } from "lucide-react"
 import { useApp } from "@/context/AppContext"
-import { PageHeader, Btn, DInput, DLabel } from "@/components/shell"
-import { Icon } from "@/components/icons"
-
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import {
-  useMyProfile,
-  useMyCompany,
-  useUpdateProfile,
+  MY_COMPANY_QUERY_KEY,
   useUpdateMyCompany,
+  useUpdateProfile,
   useUploadImage,
 } from "@/hooks/useProfile"
+import { profileService } from "@/services/profile.service"
+import { Avatar } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useToast } from "@/components/ui/toast"
+import { PageHeader } from "@/components/common/page-header"
+import { FieldGrid, FormField } from "@/components/common/form-section"
+import { PasswordInput } from "@/components/layout/auth-layout"
 
-/* ── Image Upload Zone ────────────────────────────────────────────── */
-function ImageUploadZone({
-  current,
-  onUpload,
-  uploading,
-  shape = "circle",
-  placeholder,
+const ROLE_LABEL = {
+  super_admin: "مشرف عام",
+  company_user: "مستخدم شركة",
+  client_company_user: "مستخدم شركة باحثة",
+} as const
+
+const passwordClass = "h-[50px] bg-card text-sm"
+
+function Section({
+  title,
+  children,
 }: {
-  current: string | null
-  onUpload: (file: File) => void
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="flex flex-col gap-5 rounded-2xl border border-border bg-card p-5 sm:p-[26px]">
+      <h2 className="text-[19px] font-extrabold">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+/** Avatar/logo preview with an upload button. */
+function ImagePicker({
+  name,
+  src,
+  uploading,
+  onPick,
+  label,
+  chars = 1,
+  tone,
+}: {
+  name: string
+  src: string | null
   uploading: boolean
-  shape?: "circle" | "square"
-  placeholder?: string
+  onPick: (file: File) => void
+  label: string
+  chars?: number
+  tone?: "sky" | "slate"
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState<string | null>(null)
-
-  const handleFile = (file: File) => {
-    setPreview(URL.createObjectURL(file))
-    onUpload(file)
-  }
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault()
-    const file = e.dataTransfer.files[0]
-    if (file && file.type.startsWith("image/")) handleFile(file)
-  }
-
-  const src = preview ?? current
-
   return (
-    <div className="flex flex-col items-center gap-3">
-      {/* Preview */}
-      <div
-        className={`relative overflow-hidden bg-[var(--muted)] ${
-          shape === "circle" ? "rounded-full" : "rounded-xl"
-        }`}
-        style={{ width: shape === "circle" ? 96 : 120, height: shape === "circle" ? 96 : 80 }}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={handleDrop}
-      >
-        {src ? (
-          <img src={src} alt="preview" className="h-full w-full object-cover" />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center">
-            {shape === "circle" ? (
-              <Icon name="users" size={32} className="text-[var(--muted-foreground)]" />
-            ) : (
-              <Icon name="briefcase" size={28} className="text-[var(--muted-foreground)]" />
-            )}
-          </div>
-        )}
+    <div className="flex flex-wrap items-center gap-[18px]">
+      <span className="relative">
+        <Avatar
+          name={name || "؟"}
+          src={src}
+          size={84}
+          chars={chars}
+          tone={tone}
+          className="font-extrabold"
+        />
         {uploading && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-            <svg viewBox="0 0 24 24" width="20" height="20" className="animate-spin text-white">
-              <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="30 60" />
-            </svg>
-          </div>
+          <span className="absolute inset-0 flex items-center justify-center rounded-[28px] bg-black/40">
+            <Loader2
+              className="size-5 animate-spin text-white"
+              aria-label="جاري الرفع"
+            />
+          </span>
         )}
+      </span>
+      <div className="flex flex-col gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-[42px] w-fit"
+          disabled={uploading}
+          onClick={() => inputRef.current?.click()}
+        >
+          {label}
+        </Button>
+        <span className="text-[12.5px] text-muted-foreground">
+          PNG أو JPG أو WEBP · حتى 5 ميجابايت
+        </span>
       </div>
-
-      {/* Button + hint */}
       <input
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        className="hidden"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f) }}
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (f) onPick(f)
+          e.target.value = ""
+        }}
       />
-      <Btn
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => inputRef.current?.click()}
-        disabled={uploading}
-      >
-        <Icon name="link" size={13} />
-        {current || preview ? "تغيير الصورة" : "رفع صورة"}
-      </Btn>
-      <p className="text-[11.5px] text-[var(--muted-foreground)]">
-        {placeholder ?? "PNG أو JPG أو WEBP · حتى 5 ميجابايت"}
-      </p>
     </div>
   )
 }
 
-/* ── Toast helper ─────────────────────────────────────────────────── */
-function SavedBanner({ show }: { show: boolean }) {
-  if (!show) return null
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400">
-      <Icon name="check" size={14} /> تم الحفظ بنجاح
-    </div>
-  )
-}
-
-/* ── Share card banner ────────────────────────────────────────────── */
-function ShareCardBanner({ uniqueCode }: { uniqueCode?: string | null }) {
+function PublicCardPreview({
+  name,
+  code,
+  logo,
+}: {
+  name: string
+  code: string
+  logo: string | null
+}) {
   const [copied, setCopied] = useState(false)
-  if (!uniqueCode) return null
-
-  const cardUrl = `${window.location.origin}/company/${uniqueCode}`
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(cardUrl).then(() => {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
-    })
+  const url = `${window.location.origin}/company/${code}`
+  const copy = async () => {
+    await navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
   }
-
   return (
-    <div className="mb-6 flex flex-col gap-2 rounded-xl border border-[var(--border)] bg-[var(--muted)]/40 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-2.5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)]/10">
-          <Icon name="link" size={14} className="text-[var(--primary)]" />
-        </div>
-        <div>
-          <div className="text-[13px] font-medium">بطاقة الشركة العامة</div>
-          <div className="truncate font-mono text-[11px] text-[var(--muted-foreground)]">{cardUrl}</div>
+    <aside className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-[22px] lg:sticky lg:top-24">
+      <h2 className="text-[17px] font-extrabold">بطاقة الشركة العامة</h2>
+      <div className="overflow-hidden rounded-[20px] border border-border">
+        <div
+          aria-hidden="true"
+          className="bg-dots h-[72px] [background-size:14px_14px]"
+        />
+        <div className="flex flex-col gap-2 px-4 pb-4">
+          <span className="-mt-7 w-fit rounded-[18px] border-4 border-card">
+            <Avatar
+              name={name || "؟"}
+              src={logo}
+              size={52}
+              chars={2}
+              tone="sky"
+              className="font-extrabold"
+            />
+          </span>
+          <span className="text-base font-extrabold">{name || "—"}</span>
+          <span
+            dir="ltr"
+            className="self-end font-mono text-[13px] font-bold tracking-[1.5px] text-brand-soft-foreground"
+          >
+            {code}
+          </span>
         </div>
       </div>
-      <div className="flex items-center gap-2 self-end sm:self-auto">
-        <Btn type="button" variant="outline" size="sm" onClick={() => window.open(cardUrl, '_blank')}>
-          <Icon name="eye" size={13} /> معاينة
-        </Btn>
-        <Btn
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={handleCopy}
-          className={copied ? "text-emerald-600 border-emerald-300" : ""}
-        >
-          <Icon name={copied ? "check" : "link"} size={13} />
-          {copied ? "تم النسخ!" : "نسخ الرابط"}
-        </Btn>
+      <div className="flex gap-2">
+        <Button asChild variant="secondary" className="flex-1">
+          <Link to={`/company/${code}`} target="_blank" rel="noreferrer">
+            معاينة
+          </Link>
+        </Button>
+        <Button type="button" variant="soft" className="flex-1" onClick={copy}>
+          {copied && <Check />}
+          <span aria-live="polite">{copied ? "تم النسخ" : "نسخ الرابط"}</span>
+        </Button>
       </div>
-    </div>
+    </aside>
   )
 }
 
-/* ── Personal Info Tab ────────────────────────────────────────────── */
-function PersonalTab() {
+export function ProfilePage() {
   const { user, refreshProfile } = useApp()
-  const { data: profile } = useMyProfile()
-  const { mutateAsync: uploadImage, isPending: uploading } = useUploadImage()
-  const { mutate: updateProfile, isPending: saving } = useUpdateProfile(async () => {
-    await refreshProfile()
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
+  const toast = useToast()
+  const isCompanyUser = user?.role === "company_user"
+
+  const { data: company, isLoading: companyLoading } = useQuery({
+    queryKey: MY_COMPANY_QUERY_KEY,
+    queryFn: profileService.getMyCompany,
+    enabled: isCompanyUser,
   })
 
+  const upload = useUploadImage()
+  const updateProfile = useUpdateProfile()
+  const updateCompany = useUpdateMyCompany()
+
+  /* Personal */
   const [name, setName] = useState(user?.name ?? "")
   const [imageUrl, setImageUrl] = useState<string | null>(user?.image ?? null)
   const [currentPassword, setCurrentPassword] = useState("")
-  const [showCurrentPw, setShowCurrentPw] = useState(false)
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
-  const [showNewPw, setShowNewPw] = useState(false)
-  const [showConfirmPw, setShowConfirmPw] = useState(false)
-  const [pwError, setPwError] = useState("")
-  const [saved, setSaved] = useState(false)
+  const [error, setError] = useState("")
+  const [uploadingTarget, setUploadingTarget] = useState<
+    "avatar" | "logo" | null
+  >(null)
 
-  const handleImageUpload = async (file: File) => {
-    const url = await uploadImage(file)
-    setImageUrl(url)
-  }
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    setPwError("")
-
-    if (newPassword || confirmPassword) {
-      if (!currentPassword) {
-        setPwError("يرجى إدخال كلمة المرور الحالية")
-        return
-      }
-      if (newPassword.length < 8) {
-        setPwError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
-        return
-      }
-      if (newPassword !== confirmPassword) {
-        setPwError("كلمتا المرور غير متطابقتين")
-        return
-      }
-    }
-
-    updateProfile({
-      name: name.trim() || undefined,
-      image: imageUrl,
-      currentPassword: newPassword ? currentPassword : undefined,
-      newPassword: newPassword || undefined,
-    }, {
-      onSuccess: () => {
-        setCurrentPassword("")
-        setNewPassword("")
-        setConfirmPassword("")
-      },
-      onError: (err) => setPwError(err.message),
-    })
-  }
-
-  return (
-    <form onSubmit={handleSubmit}>
-      <div className="grid gap-8 sm:grid-cols-[180px_1fr]">
-        {/* Avatar upload */}
-        <div className="flex flex-col items-center gap-2 pt-1">
-          <p className="mb-1 text-[12.5px] font-medium text-[var(--muted-foreground)]">صورة الملف الشخصي</p>
-          <ImageUploadZone
-            current={imageUrl ?? profile?.image ?? null}
-            onUpload={handleImageUpload}
-            uploading={uploading}
-            shape="circle"
-          />
-        </div>
-
-        {/* Fields */}
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <DLabel required>الاسم الكامل</DLabel>
-            <DInput
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="اسمك الكامل"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <DLabel>البريد الإلكتروني</DLabel>
-            <DInput value={user?.email ?? ""} disabled className="opacity-60" />
-            <p className="text-[11.5px] text-[var(--muted-foreground)]">لا يمكن تغيير البريد الإلكتروني</p>
-          </div>
-          <div className="space-y-1.5">
-            <DLabel>الدور</DLabel>
-            <DInput
-              value={user?.role === "super_admin" ? "مشرف النظام" : "مستخدم شركة"}
-              disabled
-              className="opacity-60"
-            />
-          </div>
-
-          {/* Password change */}
-          <div className="border-t border-[var(--border)] pt-4">
-            <p className="mb-3 text-[13px] font-medium">تغيير كلمة المرور</p>
-            <div className="mb-3 space-y-1.5">
-              <DLabel>كلمة المرور الحالية</DLabel>
-              <div className="relative">
-                <DInput
-                  type={showCurrentPw ? "text" : "password"}
-                  placeholder="مطلوبة فقط عند تغيير كلمة المرور"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  autoComplete="current-password"
-                  className="pe-10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowCurrentPw(v => !v)}
-                  className="absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                >
-                  <Icon name="eye" size={14} />
-                </button>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <DLabel>كلمة المرور الجديدة</DLabel>
-                <div className="relative">
-                  <DInput
-                    type={showNewPw ? "text" : "password"}
-                    placeholder="اتركه فارغاً للإبقاء على الحالية"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    className="pe-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPw(v => !v)}
-                    className="absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                  >
-                    <Icon name="eye" size={14} />
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <DLabel>تأكيد كلمة المرور</DLabel>
-                <div className="relative">
-                  <DInput
-                    type={showConfirmPw ? "text" : "password"}
-                    placeholder="اتركه فارغاً للإبقاء على الحالية"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="pe-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPw(v => !v)}
-                    className="absolute inset-y-0 end-0 flex items-center pe-3 text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
-                  >
-                    <Icon name="eye" size={14} />
-                  </button>
-                </div>
-              </div>
-            </div>
-            {pwError && (
-              <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-[var(--destructive)]">
-                <Icon name="info" size={13} /> {pwError}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 pt-1">
-            <Btn type="submit" size="md" disabled={saving || uploading}>
-              {saving ? (
-                <>
-                  <svg viewBox="0 0 24 24" width="13" height="13" className="animate-spin">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="30 60" />
-                  </svg>
-                  جاري الحفظ…
-                </>
-              ) : (
-                "حفظ التغييرات"
-              )}
-            </Btn>
-            <SavedBanner show={saved} />
-          </div>
-        </div>
-      </div>
-    </form>
-  )
-}
-
-/* ── Company Info Tab ─────────────────────────────────────────────── */
-function CompanyTab() {
-  const { refreshProfile } = useApp()
-  const { data: company, isLoading } = useMyCompany()
-  const { mutateAsync: uploadImage, isPending: uploading } = useUploadImage()
-  const { mutate: updateCompany, isPending: saving } = useUpdateMyCompany(async () => {
-    await refreshProfile()
-    setSaved(true)
-    setTimeout(() => setSaved(false), 3000)
-  })
-
-  const [form, setForm] = useState({
+  /* Company */
+  const [companyForm, setCompanyForm] = useState({
     companyName: "",
     phoneNumber: "",
     address: "",
@@ -361,12 +206,14 @@ function CompanyTab() {
     companyRecord: "",
   })
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
-  const [saved, setSaved] = useState(false)
-  const [initialized, setInitialized] = useState(false)
+  const [companyDirty, setCompanyDirty] = useState(false)
 
-  // Populate form once data loads
-  if (company && !initialized) {
-    setForm({
+  // Re-seed the company form whenever fresh server data arrives
+  // ("adjust state during render" — avoids a setState-in-effect cascade).
+  const [seededFrom, setSeededFrom] = useState<typeof company>(undefined)
+  if (company && company !== seededFrom) {
+    setSeededFrom(company)
+    setCompanyForm({
       companyName: company.companyName ?? "",
       phoneNumber: company.phoneNumber ?? "",
       address: company.address ?? "",
@@ -374,162 +221,284 @@ function CompanyTab() {
       companyRecord: company.companyRecord ?? "",
     })
     setLogoUrl(company.logo ?? null)
-    setInitialized(true)
+    setCompanyDirty(false)
   }
 
-  const handleLogoUpload = async (file: File) => {
-    const url = await uploadImage(file)
-    setLogoUrl(url)
+  const setCompanyField =
+    (k: keyof typeof companyForm) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setCompanyForm((f) => ({ ...f, [k]: e.target.value }))
+      setCompanyDirty(true)
+    }
+
+  const pick = (target: "avatar" | "logo") => async (file: File) => {
+    setUploadingTarget(target)
+    try {
+      const url = await upload.mutateAsync(file)
+      if (target === "avatar") setImageUrl(url)
+      else {
+        setLogoUrl(url)
+        setCompanyDirty(true)
+      }
+    } catch {
+      toast({ title: "تعذّر رفع الصورة", tone: "error" })
+    } finally {
+      setUploadingTarget(null)
+    }
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const profileDirty =
+    name.trim() !== (user?.name ?? "") ||
+    imageUrl !== (user?.image ?? null) ||
+    !!newPassword
+  const saving = updateProfile.isPending || updateCompany.isPending
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    updateCompany({
-      companyName: form.companyName.trim() || undefined,
-      phoneNumber: form.phoneNumber.trim() || undefined,
-      address: form.address.trim() || undefined,
-      managerName: form.managerName.trim() || undefined,
-      companyRecord: form.companyRecord.trim() || undefined,
-      logo: logoUrl,
-    })
+    setError("")
+
+    if (newPassword || confirmPassword) {
+      if (!currentPassword) return setError("يرجى إدخال كلمة المرور الحالية")
+      if (newPassword.length < 8)
+        return setError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+      if (newPassword !== confirmPassword)
+        return setError("كلمتا المرور غير متطابقتين")
+    }
+    if (!profileDirty && !companyDirty) {
+      toast({ title: "لا توجد تغييرات للحفظ", tone: "info" })
+      return
+    }
+
+    try {
+      if (profileDirty) {
+        await updateProfile.mutateAsync({
+          name: name.trim() || undefined,
+          image: imageUrl,
+          currentPassword: newPassword ? currentPassword : undefined,
+          newPassword: newPassword || undefined,
+        })
+        setCurrentPassword("")
+        setNewPassword("")
+        setConfirmPassword("")
+      }
+      if (isCompanyUser && companyDirty) {
+        await updateCompany.mutateAsync({
+          companyName: companyForm.companyName.trim() || undefined,
+          phoneNumber: companyForm.phoneNumber.trim() || undefined,
+          address: companyForm.address.trim() || undefined,
+          managerName: companyForm.managerName.trim() || undefined,
+          companyRecord: companyForm.companyRecord.trim() || undefined,
+          logo: logoUrl,
+        })
+        setCompanyDirty(false)
+      }
+      await refreshProfile()
+      toast({ title: "تم الحفظ بنجاح", tone: "success" })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "تعذّر حفظ التغييرات")
+    }
   }
 
-  if (isLoading) {
-    return (
-      <div className="py-12 text-center text-[13.5px] text-[var(--muted-foreground)]">
-        جاري التحميل…
-      </div>
-    )
-  }
+  const role = user?.role ?? "company_user"
 
   return (
-    <>
-    <ShareCardBanner uniqueCode={company?.uniqueCode} />
-    <form onSubmit={handleSubmit}>
-      <div className="grid gap-8 sm:grid-cols-[180px_1fr]">
-        {/* Logo upload */}
-        <div className="flex flex-col items-center gap-2 pt-1">
-          <p className="mb-1 text-[12.5px] font-medium text-[var(--muted-foreground)]">شعار الشركة</p>
-          <ImageUploadZone
-            current={logoUrl}
-            onUpload={handleLogoUpload}
-            uploading={uploading}
-            shape="square"
-            placeholder="PNG أو JPG أو WEBP · حتى 5 ميجابايت"
-          />
-          {company?.uniqueCode && (
-            <div className="mt-2 rounded-md border border-dashed border-[var(--border)] px-3 py-1.5 text-center">
-              <div className="text-[10px] text-[var(--muted-foreground)]">كود الشركة</div>
-              <div className="font-mono text-[14px] font-bold tracking-widest">{company.uniqueCode}</div>
-            </div>
-          )}
-        </div>
-
-        {/* Fields */}
-        <div className="space-y-4">
-          <div className="space-y-1.5">
-            <DLabel required>اسم الشركة</DLabel>
-            <DInput
-              value={form.companyName}
-              onChange={(e) => setForm(f => ({ ...f, companyName: e.target.value }))}
-              placeholder="اسم الشركة"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <DLabel>رقم الهاتف</DLabel>
-              <DInput
-                value={form.phoneNumber}
-                onChange={(e) => setForm(f => ({ ...f, phoneNumber: e.target.value }))}
-                placeholder="اختياري"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <DLabel>اسم المدير</DLabel>
-              <DInput
-                value={form.managerName}
-                onChange={(e) => setForm(f => ({ ...f, managerName: e.target.value }))}
-                placeholder="اختياري"
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <DLabel>العنوان</DLabel>
-            <DInput
-              value={form.address}
-              onChange={(e) => setForm(f => ({ ...f, address: e.target.value }))}
-              placeholder="المدينة، الحي"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <DLabel>السجل التجاري</DLabel>
-            <DInput
-              value={form.companyRecord}
-              onChange={(e) => setForm(f => ({ ...f, companyRecord: e.target.value }))}
-              placeholder="رقم السجل التجاري"
-            />
-          </div>
-
-          <div className="flex items-center gap-3 pt-1">
-            <Btn type="submit" size="md" disabled={saving || uploading}>
-              {saving ? (
-                <>
-                  <svg viewBox="0 0 24 24" width="13" height="13" className="animate-spin">
-                    <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="30 60" />
-                  </svg>
-                  جاري الحفظ…
-                </>
-              ) : (
-                "حفظ التغييرات"
-              )}
-            </Btn>
-            <SavedBanner show={saved} />
-          </div>
-        </div>
-      </div>
-    </form>
-    </>
-  )
-}
-
-/* ── Main Page ────────────────────────────────────────────────────── */
-export function ProfilePage() {
-  const { user } = useApp()
-  const isCompanyUser = user?.role === "company_user"
-
-  return (
-    <div>
+    <form onSubmit={handleSave} noValidate className="flex flex-col gap-6">
       <PageHeader
-        icon="users"
         title="الملف الشخصي"
-        desc="إدارة بيانات حسابك الشخصي وبيانات شركتك"
+        description={
+          isCompanyUser
+            ? "إدارة بيانات حسابك الشخصي وبيانات شركتك"
+            : "إدارة بيانات حسابك الشخصي"
+        }
+        actions={
+          <Button
+            type="submit"
+            size="lg"
+            disabled={saving || !!uploadingTarget}
+          >
+            {saving && <Loader2 className="animate-spin" />}
+            {saving ? "جاري الحفظ…" : "حفظ التغييرات"}
+          </Button>
+        }
       />
 
-      <Tabs defaultValue="personal" dir="rtl">
-        <TabsList className="mb-6 h-auto w-full justify-start gap-1 rounded-xl border border-[var(--border)] bg-[var(--card)] p-1.5">
-          <TabsTrigger value="personal" className="gap-1.5 rounded-lg px-4 py-2 text-[13.5px]">
-            <Icon name="users" size={14} />
-            المعلومات الشخصية
-          </TabsTrigger>
-          {isCompanyUser && (
-            <TabsTrigger value="company" className="gap-1.5 rounded-lg px-4 py-2 text-[13.5px]">
-              <Icon name="briefcase" size={14} />
-              معلومات الشركة
-            </TabsTrigger>
-          )}
-        </TabsList>
+      {error && (
+        <p
+          role="alert"
+          className="tone-rose flex items-center gap-2 rounded-2xl border px-4 py-3 text-[13.5px] font-bold"
+        >
+          <Info className="size-4 shrink-0" aria-hidden="true" />
+          {error}
+        </p>
+      )}
 
-        <div className="card-shadow rounded-xl border border-[var(--border)] bg-[var(--card)] p-6">
-          <TabsContent value="personal">
-            <PersonalTab />
-          </TabsContent>
+      <div className="flex flex-col items-start gap-4 lg:flex-row">
+        <div className="flex w-full min-w-0 flex-col gap-4 lg:flex-[999]">
+          <Section title="المعلومات الشخصية">
+            <ImagePicker
+              name={name || user?.name || ""}
+              src={imageUrl}
+              uploading={uploadingTarget === "avatar"}
+              onPick={pick("avatar")}
+              label={imageUrl ? "تغيير الصورة" : "رفع صورة"}
+              tone="slate"
+            />
+            <FieldGrid min={260}>
+              <FormField label="الاسم الكامل" htmlFor="p-name" required>
+                <Input
+                  id="p-name"
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="اسمك الكامل"
+                />
+              </FormField>
+              <FormField
+                label="البريد الإلكتروني"
+                htmlFor="p-email"
+                hint="لا يمكن تغيير البريد الإلكتروني"
+              >
+                <Input
+                  id="p-email"
+                  dir="ltr"
+                  className="text-end"
+                  value={user?.email ?? ""}
+                  readOnly
+                />
+              </FormField>
+              <FormField label="الدور" htmlFor="p-role">
+                <Input id="p-role" value={ROLE_LABEL[role]} readOnly />
+              </FormField>
+            </FieldGrid>
+          </Section>
+
+          <Section title="تغيير كلمة المرور">
+            <FieldGrid min={260}>
+              <FormField label="كلمة المرور الحالية" htmlFor="p-current" full>
+                <PasswordInput
+                  id="p-current"
+                  autoComplete="current-password"
+                  placeholder="مطلوبة فقط عند تغيير كلمة المرور"
+                  className={passwordClass}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                />
+              </FormField>
+              <FormField label="كلمة المرور الجديدة" htmlFor="p-new">
+                <PasswordInput
+                  id="p-new"
+                  autoComplete="new-password"
+                  placeholder="اتركه فارغاً للإبقاء على الحالية"
+                  className={passwordClass}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </FormField>
+              <FormField label="تأكيد كلمة المرور" htmlFor="p-confirm">
+                <PasswordInput
+                  id="p-confirm"
+                  autoComplete="new-password"
+                  className={passwordClass}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </FormField>
+            </FieldGrid>
+          </Section>
+
           {isCompanyUser && (
-            <TabsContent value="company">
-              <CompanyTab />
-            </TabsContent>
+            <Section title="معلومات الشركة">
+              {companyLoading ? (
+                <div className="flex flex-col gap-4">
+                  <Skeleton className="size-[84px] rounded-[28px]" />
+                  <Skeleton className="h-[50px] rounded-lg" />
+                  <Skeleton className="h-[50px] rounded-lg" />
+                </div>
+              ) : (
+                <>
+                  <ImagePicker
+                    name={companyForm.companyName}
+                    src={logoUrl}
+                    chars={2}
+                    tone="sky"
+                    uploading={uploadingTarget === "logo"}
+                    onPick={pick("logo")}
+                    label={logoUrl ? "تغيير شعار الشركة" : "رفع شعار الشركة"}
+                  />
+                  <FieldGrid min={260}>
+                    <FormField label="كود الشركة" htmlFor="co-code">
+                      <Input
+                        id="co-code"
+                        dir="ltr"
+                        className="text-end font-mono"
+                        value={company?.uniqueCode ?? ""}
+                        readOnly
+                      />
+                    </FormField>
+                    <FormField label="اسم الشركة" htmlFor="co-name" required>
+                      <Input
+                        id="co-name"
+                        value={companyForm.companyName}
+                        onChange={setCompanyField("companyName")}
+                      />
+                    </FormField>
+                    <FormField label="رقم الهاتف" htmlFor="co-phone" optional>
+                      <Input
+                        id="co-phone"
+                        type="tel"
+                        dir="ltr"
+                        className="text-end"
+                        placeholder="+966 5X XXX XXXX"
+                        value={companyForm.phoneNumber}
+                        onChange={setCompanyField("phoneNumber")}
+                      />
+                    </FormField>
+                    <FormField label="اسم المدير" htmlFor="co-manager" optional>
+                      <Input
+                        id="co-manager"
+                        value={companyForm.managerName}
+                        onChange={setCompanyField("managerName")}
+                      />
+                    </FormField>
+                    <FormField label="العنوان" htmlFor="co-address" optional>
+                      <Input
+                        id="co-address"
+                        placeholder="المدينة، الحي"
+                        value={companyForm.address}
+                        onChange={setCompanyField("address")}
+                      />
+                    </FormField>
+                    <FormField
+                      label="السجل التجاري"
+                      htmlFor="co-record"
+                      optional
+                    >
+                      <Input
+                        id="co-record"
+                        dir="ltr"
+                        className="text-end"
+                        placeholder="رقم السجل التجاري"
+                        value={companyForm.companyRecord}
+                        onChange={setCompanyField("companyRecord")}
+                      />
+                    </FormField>
+                  </FieldGrid>
+                </>
+              )}
+            </Section>
           )}
         </div>
-      </Tabs>
-    </div>
+
+        {isCompanyUser && company?.uniqueCode && (
+          <div className="w-full lg:w-auto lg:min-w-[300px] lg:flex-1">
+            <PublicCardPreview
+              name={companyForm.companyName}
+              code={company.uniqueCode}
+              logo={logoUrl}
+            />
+          </div>
+        )}
+      </div>
+    </form>
   )
 }
