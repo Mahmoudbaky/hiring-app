@@ -6,6 +6,8 @@ export interface PublicCompany {
   phoneNumber: string | null;
   address: string | null;
   managerName: string | null;
+  /** Brand theme key (see src/themes/brands.ts); null = default theme. */
+  themeKey?: string | null;
 }
 
 /** Published job ad returned by GET /jobs/public */

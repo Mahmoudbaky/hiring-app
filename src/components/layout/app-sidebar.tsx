@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils"
 import { BrandMark } from "@/components/brand"
 import { useApp, type AuthUser } from "@/context/AppContext"
+import { useActiveBrand } from "@/themes/brands"
 import { REQUESTS_QUERY_KEY } from "@/hooks/useRequests"
 import { CONTACT_QUERY_KEY } from "@/hooks/useContact"
 import { requestsService } from "@/services/requests.service"
@@ -170,6 +171,7 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const queryClient = useQueryClient()
   const role = user?.role
   const badges = useNavBadges(role)
+  const activeBrand = useActiveBrand()
 
   const isAdmin = role === "super_admin"
   const brand = isAdmin ? "ضم" : (user?.companyName ?? "ضم")
@@ -192,7 +194,8 @@ export function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         onClick={onNavigate}
         className="flex items-center gap-3 rounded-xl px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {!isAdmin && user?.companyLogo ? (
+        {/* A brand theme's mark wins over an uploaded company logo */}
+        {!isAdmin && !activeBrand && user?.companyLogo ? (
           <img
             src={user.companyLogo}
             alt=""

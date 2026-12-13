@@ -1,0 +1,13 @@
+/* Latin / display — El Messiri. Supplied by the brand owner as TTF. */
+@font-face{font-family:"El Messiri";src:url("../assets/fonts/ElMessiri-Regular.ttf") format("truetype");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"El Messiri";src:url("../assets/fonts/ElMessiri-Medium.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:"El Messiri";src:url("../assets/fonts/ElMessiri-SemiBold.ttf") format("truetype");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"El Messiri";src:url("../assets/fonts/ElMessiri-Bold.ttf") format("truetype");font-weight:700;font-style:normal;font-display:swap}
+
+/* Arabic UI — GE Dinar One (brand book, Regular + Bold).
+   SUBSTITUTION: the GE Dinar One binaries were not delivered with this project, and the
+   family is a licensed retail font not available on any open CDN. Cairo is loaded in its
+   place: same geometric, low-contrast, near-monolinear Arabic sans posture. Replace the
+   two rules below with @font-face rules pointing at GE-Dinar-One-Light/Medium/Bold when
+   the .otf files are available. See readme.md → Typography. */
+@import url("https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700&display=swap");

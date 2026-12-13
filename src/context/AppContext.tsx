@@ -37,6 +37,8 @@ export interface AuthUser {
   companyPhone: string | null;
   companyManagerName: string | null;
   companyCreatedAt: string | null;
+  /** Brand theme key of the user's hiring company (see src/themes/brands.ts). */
+  companyThemeKey: string | null;
 }
 
 export interface RegisterCompanyData {
@@ -76,6 +78,7 @@ interface CompanyInfo {
   companyPhone: string | null;
   companyManagerName: string | null;
   companyCreatedAt: string | null;
+  companyThemeKey: string | null;
 }
 
 const emptyCompanyInfo: CompanyInfo = {
@@ -86,6 +89,7 @@ const emptyCompanyInfo: CompanyInfo = {
   companyPhone: null,
   companyManagerName: null,
   companyCreatedAt: null,
+  companyThemeKey: null,
 };
 
 function toAuthUser(
@@ -108,6 +112,7 @@ function toAuthUser(
     companyPhone: company.companyPhone ?? null,
     companyManagerName: company.companyManagerName ?? null,
     companyCreatedAt: company.companyCreatedAt ?? null,
+    companyThemeKey: company.companyThemeKey ?? null,
   };
 }
 
@@ -120,6 +125,7 @@ function mapCompanyData(d: Record<string, unknown>): CompanyInfo {
     companyPhone: (d?.phoneNumber as string) ?? null,
     companyManagerName: (d?.managerName as string) ?? null,
     companyCreatedAt: (d?.createdAt as string) ?? null,
+    companyThemeKey: (d?.themeKey as string) ?? null,
   };
 }
 

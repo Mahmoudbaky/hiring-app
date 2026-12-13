@@ -1,5 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import * as React from "react"
+import { useActiveBrand } from "@/themes/brands"
 
 type Theme = "dark" | "light" | "system"
 type ResolvedTheme = "dark" | "light"
@@ -120,7 +121,15 @@ export function ThemeProvider({
     [disableTransitionOnChange]
   )
 
+  // Brand themes are light-only: while one is active, ignore the stored theme.
+  const brand = useActiveBrand()
+
   React.useEffect(() => {
+    if (brand) {
+      applyTheme("light")
+      return undefined
+    }
+
     applyTheme(theme)
 
     if (theme !== "system") {
@@ -137,7 +146,7 @@ export function ThemeProvider({
     return () => {
       mediaQuery.removeEventListener("change", handleChange)
     }
-  }, [theme, applyTheme])
+  }, [theme, applyTheme, brand])
 
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -154,6 +163,10 @@ export function ThemeProvider({
       }
 
       if (event.key.toLowerCase() !== "d") {
+        return
+      }
+
+      if (document.documentElement.dataset.brand) {
         return
       }
 

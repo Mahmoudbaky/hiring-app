@@ -4,9 +4,14 @@ import { Outlet } from "react-router-dom"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
 import { AppSidebar, SidebarContent } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
+import { useApp } from "@/context/AppContext"
+import { useBrandTheme } from "@/themes/brands"
 
 export function DashboardLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const { user } = useApp()
+  // Hiring company users see their company's brand theme, if it has one.
+  useBrandTheme(user?.role === "company_user" ? user.companyThemeKey : null)
 
   return (
     <div className="flex min-h-screen bg-background">

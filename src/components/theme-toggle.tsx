@@ -2,6 +2,7 @@ import { Moon, Sun } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { useTheme } from "@/components/theme-provider"
+import { useActiveBrand } from "@/themes/brands"
 
 function useIsDark() {
   const { theme } = useTheme()
@@ -16,6 +17,9 @@ function useIsDark() {
 export function ThemeToggle({ className }: { className?: string }) {
   const { setTheme } = useTheme()
   const isDark = useIsDark()
+  // Brand themes are light-only.
+  const brand = useActiveBrand()
+  if (brand) return null
 
   return (
     <Button

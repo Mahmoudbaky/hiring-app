@@ -1,8 +1,13 @@
 import { useId } from "react"
 import { Link } from "react-router-dom"
 import { cn } from "@/lib/utils"
+import { BRANDS, useActiveBrand } from "@/themes/brands"
 
-/** The "ضم" mark: coral gradient tile with the D-and-dot glyph. */
+/**
+ * The app mark. Default: the "ضم" coral gradient tile with the D-and-dot glyph.
+ * Under a company brand theme: that brand's mark on a white tile, so it reads
+ * on the navy sidebar as well as on light grounds.
+ */
 export function BrandMark({
   size = 40,
   className,
@@ -11,6 +16,24 @@ export function BrandMark({
   className?: string
 }) {
   const id = useId()
+  const brand = useActiveBrand()
+
+  if (brand) {
+    const { mark } = BRANDS[brand]
+    return (
+      <span
+        aria-hidden="true"
+        className={cn(
+          "flex shrink-0 items-center justify-center rounded-md bg-white p-1",
+          className
+        )}
+        style={{ width: size, height: size }}
+      >
+        <img src={mark.src} alt="" className="size-full object-contain" />
+      </span>
+    )
+  }
+
   return (
     <svg
       viewBox="0 0 40 40"
@@ -44,6 +67,30 @@ export function BrandLogo({
   className?: string
   tagline?: string | null
 }) {
+  const brand = useActiveBrand()
+
+  if (brand) {
+    const { logo, name } = BRANDS[brand]
+    const height = 44
+    return (
+      <Link
+        to="/"
+        className={cn(
+          "flex items-center rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring",
+          className
+        )}
+      >
+        <img
+          src={logo.src}
+          alt={name}
+          height={height}
+          width={Math.round(height * logo.ratio)}
+          className="h-9 w-auto sm:h-11"
+        />
+      </Link>
+    )
+  }
+
   return (
     <Link
       to="/"

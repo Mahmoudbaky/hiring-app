@@ -1,0 +1,67 @@
+:root{
+  /* ---- Primary palette (brand book, "الألوان الأساسية") ---- */
+  --red-500:#ED1C24;      /* Pantone 485 C — C00 M100 Y95 K00 */
+  --navy-900:#102B4E;     /* Pantone 2767 C — C100 M85 Y40 K40 */
+  --grey-300:#D0D3D4;     /* Pantone 427 C — C17 M12 Y12 K00 */
+
+  /* ---- Secondary palette (brand book, "الألوان الثانوية") ---- */
+  --sky-500:#2399D6;      /* C75 M25 Y00 K00 */
+  --berry-600:#BE1F4F;    /* C20 M100 Y60 K05 */
+  --peach-300:#FBBD97;    /* C00 M30 Y40 K00 */
+
+  /* ---- Derived ramps. Tints/shades of the brand hues only; no new hues. ---- */
+  --red-50:#FDECEC; --red-100:#FBD2D4; --red-300:#F4696E; --red-600:#C8161D; --red-700:#9C1116;
+  --navy-50:#EBEEF3; --navy-100:#D2D9E3; --navy-300:#7C8EA6; --navy-600:#0D2340; --navy-700:#091A30;
+  --grey-50:#FAFBFB; --grey-100:#F2F3F4; --grey-200:#E4E6E7; --grey-400:#AEB3B5; --grey-500:#7E8486; --grey-600:#5A5F61;
+  --sky-50:#E9F5FC; --sky-100:#C7E7F6; --sky-700:#1B7AAB;
+  --berry-50:#FAE9EF; --berry-700:#98183F;
+  --peach-50:#FEF4ED; --peach-100:#FDE3D2;
+  --white:#FFFFFF;
+
+  /* ---- Semantic: text ---- */
+  --text-strong:var(--navy-900);
+  --text-body:#2B3A4D;
+  --text-muted:var(--grey-500);
+  --text-subtle:var(--grey-400);
+  --text-on-dark:var(--white);
+  --text-on-red:var(--white);
+  --text-brand:var(--red-500);
+  --text-link:var(--sky-700);
+  --text-link-hover:var(--navy-900);
+
+  /* ---- Semantic: surfaces ---- */
+  --surface-page:var(--white);
+  --surface-subtle:var(--grey-50);
+  --surface-card:var(--white);
+  --surface-raised:var(--white);
+  --surface-inverse:var(--navy-900);
+  --surface-brand:var(--red-500);
+  --surface-accent-soft:var(--sky-50);
+  --surface-overlay:rgba(16,43,78,.55);
+
+  /* ---- Semantic: lines ---- */
+  --border-hairline:var(--grey-200);
+  --border-default:var(--grey-300);
+  --border-strong:var(--navy-300);
+  --border-brand:var(--red-500);
+  --border-rule-heading:var(--navy-900);
+  --focus-ring:var(--sky-500);
+
+  /* ---- Semantic: interactive ---- */
+  --action-primary:var(--red-500);
+  --action-primary-hover:var(--red-600);
+  --action-primary-active:var(--red-700);
+  --action-secondary:var(--navy-900);
+  --action-secondary-hover:var(--navy-600);
+  --action-secondary-active:var(--navy-700);
+  --action-disabled-bg:var(--grey-200);
+  --action-disabled-fg:var(--grey-400);
+
+  /* ---- Semantic: status. Clinical UI leans on the secondary palette so that
+         red stays reserved for the brand and for genuine urgency. ---- */
+  --status-critical:var(--red-500);   --status-critical-bg:var(--red-50);
+  --status-warning:#C97A1E;           --status-warning-bg:var(--peach-50);
+  --status-success:#1F7A5C;           --status-success-bg:#E8F4F0;
+  --status-info:var(--sky-500);       --status-info-bg:var(--sky-50);
+  --status-neutral:var(--grey-500);   --status-neutral-bg:var(--grey-100);
+}

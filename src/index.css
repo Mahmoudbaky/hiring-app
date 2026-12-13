@@ -1,15 +1,18 @@
-@import url("https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=IBM+Plex+Mono:wght@400;500;600;700&family=Cairo:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 /* Only used for flag icon sizing (.PhoneInputCountryIcon); layout classes are overridden by our own components. */
 @import "react-phone-number-input/style.css";
+/* Per-company brand themes, applied via <html data-brand="…"> (src/themes/brands.ts). */
+@import "./themes/alsaedy.css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Almarai", system-ui, sans-serif;
-  --font-heading: "Almarai", system-ui, sans-serif;
+  /* Indirect so brand themes can swap the family at runtime. */
+  --font-sans: var(--app-font-sans);
+  --font-heading: var(--app-font-heading);
   /* Codes (REF-1042, AG-2024-001234) are identifiers, not prose. */
   --font-mono: "IBM Plex Mono", ui-monospace, "Courier New", monospace;
 
@@ -30,6 +33,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -76,6 +80,8 @@
 /* ── Light ─────────────────────────────────────────────────────────── */
 :root {
   --radius: 0.875rem;
+  --app-font-sans: "Almarai", system-ui, sans-serif;
+  --app-font-heading: "Almarai", system-ui, sans-serif;
 
   --background: oklch(0.985 0.002 250);
   --foreground: oklch(0.22 0.015 260);
@@ -96,6 +102,7 @@
   --accent-foreground: oklch(0.22 0.015 260);
   --destructive: oklch(0.55 0.2 25);
   --destructive-foreground: oklch(0.5 0.17 25);
+  --success: oklch(0.58 0.13 160);
   --border: oklch(0.92 0.005 260);
   --input: oklch(0.92 0.005 260);
   --ring: oklch(0.63 0.19 30 / 0.45);
@@ -150,6 +157,7 @@
   --accent-foreground: oklch(0.94 0.005 260);
   --destructive: oklch(0.62 0.2 25);
   --destructive-foreground: oklch(0.75 0.15 25);
+  --success: oklch(0.58 0.13 160);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 14%);
   --ring: oklch(0.68 0.19 30 / 0.5);
@@ -235,7 +243,8 @@
     box-shadow: 0 24px 48px -28px oklch(0.3 0.08 30 / 0.45);
   }
   .shadow-cta {
-    box-shadow: 0 14px 30px -14px oklch(0.55 0.18 30 / 0.6);
+    box-shadow: 0 14px 30px -14px
+      color-mix(in oklch, var(--primary) 60%, transparent);
   }
   .shadow-pill {
     box-shadow: 0 8px 24px -16px oklch(0.2 0.01 260 / 0.18);

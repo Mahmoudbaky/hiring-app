@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
+import { useQuery } from "@tanstack/react-query"
 import { ArrowLeft, Check, Copy, Info, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -21,6 +22,8 @@ import { TrustPoints } from "@/components/common/trust-points"
 import { FormSection } from "@/components/common/form-section"
 import { CvUpload } from "@/components/cv-upload"
 import { useSubmitApplication } from "@/hooks/useCareers"
+import { careersService } from "@/services/careers.service"
+import { useBrandTheme } from "@/themes/brands"
 import {
   AdditionalInfoField,
   JobFields,
@@ -70,7 +73,7 @@ function StepsRail({ done }: { done: boolean[] }) {
               className={cn(
                 "flex size-8 shrink-0 items-center justify-center rounded-full text-[13px] font-extrabold",
                 isDone
-                  ? "bg-[oklch(0.58_0.13_160)] text-white"
+                  ? "bg-success text-white"
                   : isCurrent
                     ? "bg-primary text-white"
                     : "bg-muted text-muted-foreground"
@@ -111,9 +114,9 @@ function ApplySuccess({
 
   return (
     <div className="bg-dots-faint flex min-h-screen items-start justify-center bg-background px-4 py-16">
-      <main className="flex w-full max-w-[560px] flex-col items-center gap-[22px] rounded-4xl border border-border bg-card p-7 text-center shadow-[0_30px_60px_-40px_oklch(0.3_0.06_30/0.4)] sm:p-10">
+      <main className="flex w-full max-w-[560px] flex-col items-center gap-[22px] rounded-4xl border border-border bg-card p-7 text-center shadow-float sm:p-10">
         <span className="tone-emerald flex size-[76px] items-center justify-center rounded-full border-0">
-          <span className="flex size-[52px] items-center justify-center rounded-full bg-[oklch(0.58_0.13_160)] text-white">
+          <span className="flex size-[52px] items-center justify-center rounded-full bg-success text-white">
             <Check className="size-6" strokeWidth={2.5} aria-hidden="true" />
           </span>
         </span>
@@ -196,6 +199,17 @@ export function ApplyPage() {
   const preselectedCode = params.get("code") ?? ""
   const submission = useSubmitApplication()
 
+  // A company link (/apply?code=…) shows that company's brand theme, if it has one.
+  // Typing a code by hand does not re-theme the page mid-form.
+  const company = useQuery({
+    queryKey: ["public", "company", preselectedCode],
+    queryFn: () => careersService.getCompanyByCode(preselectedCode),
+    enabled: !!preselectedCode,
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
+  useBrandTheme(company.data?.themeKey)
+
   const form = useForm<ApplicationValues>({
     resolver: zodResolver(applicationSchema),
     defaultValues: applicationDefaults(preselectedCode),
@@ -234,6 +248,19 @@ export function ApplyPage() {
   useEffect(() => {
     if (preselectedCode) form.setValue("hiringCompanyCode", preselectedCode)
   }, [preselectedCode, form])
+
+  // Wait for the company lookup so a branded page doesn't flash the default theme.
+  if (company.isLoading) {
+    return (
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center bg-background"
+      >
+        <Loader2 className="size-8 animate-spin text-primary" aria-hidden="true" />
+        <span className="sr-only">جاري التحميل…</span>
+      </div>
+    )
+  }
 
   const onSubmit = (values: ApplicationValues) => {
     if (!consent) {

@@ -1,0 +1,128 @@
+/*
+ * Al-Saedy Polyclinic (مجمع الصاعدي) brand theme.
+ * Source: design-systems/alsaedy/tokens/*.css, exported from the
+ * "Al-Saedy Polyclinic Design System".
+ *
+ * Applied while <html data-brand="alsaedy"> is set (see src/themes/brands.ts).
+ * Light only. `:root[data-brand]` outranks the plain `:root` defaults.
+ *
+ * Fonts: the brand book's Arabic face is GE Dinar One (licensed, not supplied);
+ * Cairo stands in for it, as in the design system itself. El Messiri is the
+ * display face, used for headings.
+ */
+
+@font-face {
+  font-family: "El Messiri";
+  src: url("../assets/brands/alsaedy/fonts/ElMessiri-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "El Messiri";
+  src: url("../assets/brands/alsaedy/fonts/ElMessiri-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "El Messiri";
+  src: url("../assets/brands/alsaedy/fonts/ElMessiri-Bold.ttf") format("truetype");
+  font-weight: 700 900;
+  font-display: swap;
+}
+
+:root[data-brand="alsaedy"] {
+  /* Brand palette (brand book) */
+  --as-red: #ed1c24;
+  --as-red-600: #c8161d;
+  --as-red-700: #9c1116;
+  --as-red-50: #fdecec;
+  --as-red-100: #fbd2d4;
+  --as-red-300: #f4696e;
+  --as-navy: #102b4e;
+  --as-navy-100: #d2d9e3;
+  --as-navy-300: #7c8ea6;
+  --as-sky: #2399d6;
+  --as-berry: #be1f4f;
+  --as-peach: #fbbd97;
+
+  --app-font-sans: "Cairo", "El Messiri", "Segoe UI", sans-serif;
+  --app-font-heading: "El Messiri", "Cairo", sans-serif;
+
+  /* The brand is squared-off: controls ~6px, cards ~10px */
+  --radius: 0.5rem;
+
+  --background: #fafbfb;
+  --foreground: #2b3a4d;
+  --card: #ffffff;
+  --card-foreground: #2b3a4d;
+  --popover: #ffffff;
+  --popover-foreground: #2b3a4d;
+  --surface: #fafbfb;
+
+  --primary: var(--as-red);
+  --primary-hover: var(--as-red-600);
+  --primary-foreground: #ffffff;
+  --secondary: #f2f3f4;
+  --secondary-foreground: #2b3a4d;
+  --muted: #f2f3f4;
+  --muted-foreground: #5a5f61;
+  --accent: #f2f3f4;
+  --accent-foreground: var(--as-navy);
+  --destructive: var(--as-red-600);
+  --destructive-foreground: var(--as-red-700);
+  --border: #e4e6e7;
+  --input: #d0d3d4;
+  --ring: rgb(35 153 214 / 0.45);
+
+  --success: #1f7a5c;
+
+  --ink: var(--as-navy);
+  --ink-foreground: #ffffff;
+  --brand-soft: var(--as-red-50);
+  --brand-soft-foreground: var(--as-red-600);
+  --brand-highlight: var(--as-red-100);
+  --brand-dashed: var(--as-red-300);
+
+  --navy: var(--as-navy);
+  --navy-raised: #1c3961;
+  --navy-border: #2a4673;
+  --navy-muted: var(--as-navy-300);
+  --navy-foreground: var(--as-navy-100);
+
+  --chart-1: var(--as-red);
+  --chart-2: var(--as-sky);
+  --chart-3: var(--as-navy);
+  --chart-4: var(--as-berry);
+  --chart-5: var(--as-peach);
+
+  --sidebar: var(--navy);
+  --sidebar-foreground: var(--navy-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--navy-raised);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: var(--navy-border);
+  --sidebar-ring: var(--ring);
+
+  color-scheme: light;
+}
+
+/* Headings use the display face. In the base layer, so any font-* utility wins. */
+@layer base {
+  :root[data-brand="alsaedy"] :where(h1, h2, h3) {
+    font-family: var(--app-font-heading);
+  }
+}
+
+/* Shadows are quiet and navy-tinted: the brand reads as flat print */
+:root[data-brand="alsaedy"] .shadow-float {
+  box-shadow: 0 16px 40px rgb(16 43 78 / 0.14);
+}
+:root[data-brand="alsaedy"] .shadow-cta {
+  box-shadow: 0 4px 12px rgb(16 43 78 / 0.1);
+}
+
+:root[data-brand="alsaedy"] ::selection {
+  background: var(--as-red-100);
+  color: var(--as-navy);
+}

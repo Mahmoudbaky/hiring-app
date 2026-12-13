@@ -1,0 +1,15 @@
+:root{
+  /* The brand book is squared-off: colour blocks and rules have little or no
+     rounding. Keep radii restrained; --radius-pill is only for tags and avatars. */
+  --radius-0:0px; --radius-sm:3px; --radius-md:6px; --radius-lg:10px; --radius-xl:16px;
+  --radius-pill:999px;
+  --radius-control:var(--radius-md);
+  --radius-card:var(--radius-lg);
+  --radius-swatch:var(--radius-md);
+  --radius-modal:var(--radius-xl);
+
+  --border-w-hairline:1px/* @kind spacing */;
+  --border-w-default:1px/* @kind spacing */;
+  --border-w-rule:2px/* @kind spacing */;
+  --border-w-emphasis:3px/* @kind spacing */;
+}

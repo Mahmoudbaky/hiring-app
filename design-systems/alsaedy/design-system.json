@@ -1,0 +1,48 @@
+{
+  "v": 3,
+  "assetGroups": {
+    "Other": {
+      "files": {},
+      "name": "Other",
+      "order": []
+    },
+    "fonts": {
+      "files": {},
+      "name": "fonts",
+      "order": []
+    },
+    "notes": {
+      "files": {},
+      "name": "notes",
+      "order": []
+    }
+  },
+  "blobs": {},
+  "createdOnFiles": {
+    "at": "2026-11-05T11:35:57.743Z",
+    "v": 1
+  },
+  "docs": {
+    "readme": "project/README.md",
+    "sections": []
+  },
+  "editing": "off",
+  "groups": [
+    "fonts",
+    "Other",
+    "notes"
+  ],
+  "layout": "files",
+  "libraries": [],
+  "namespace": "AlSaedyPolyclinicDesignSystem_bd8dd7",
+  "sections": {},
+  "source": {
+    "app": "claude-design",
+    "exportedAt": "2026-11-05T11:35:57.743Z",
+    "map": "project/migration-map.json",
+    "projectId": "bd8dd7c9-cb13-4c29-9ab3-7b61bd244ef7",
+    "url": "https://claude.ai/design/p/bd8dd7c9-cb13-4c29-9ab3-7b61bd244ef7",
+    "v": 1
+  },
+  "title": "Al-Saedy Polyclinic Design System"
+}

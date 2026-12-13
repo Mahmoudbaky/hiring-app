@@ -52,7 +52,7 @@ function HeroStat({ value, trend }: { value: number; trend: number | null }) {
     <div className="relative flex flex-col gap-[18px] overflow-hidden rounded-2xl bg-navy p-[22px] text-white">
       <DecorRing className="-start-12 -bottom-[70px] size-[150px] border-[26px] opacity-[0.18]" />
       <div className="relative flex items-center justify-between">
-        <span className="text-sm font-bold text-[#a9bcd9]">إجمالي الطلبات</span>
+        <span className="text-sm font-bold text-navy-foreground/85">إجمالي الطلبات</span>
         {trend != null && (
           <span
             dir="ltr"
@@ -72,7 +72,7 @@ function HeroStat({ value, trend }: { value: number; trend: number | null }) {
         <span className="tabular text-[44px] leading-none font-extrabold">
           {fmt(value)}
         </span>
-        <span className="text-[13px] text-[#a9bcd9]">هذا الشهر</span>
+        <span className="text-[13px] text-navy-foreground/85">هذا الشهر</span>
       </div>
     </div>
   )
@@ -91,7 +91,7 @@ function KpiCard({
 }) {
   const dot = {
     amber: "bg-[oklch(0.68_0.15_65)]",
-    emerald: "bg-[oklch(0.58_0.13_160)]",
+    emerald: "bg-success",
     rose: "bg-[oklch(0.62_0.17_25)]",
   }[tone]
   return (
@@ -199,10 +199,10 @@ function StatusChart({ data }: { data: DashboardChartEntry[] }) {
 
 /* ── Departments ──────────────────────────────────────────────────── */
 const DEPT_SHADES = [
-  "bg-[oklch(0.58_0.2_30)]",
-  "bg-[oklch(0.63_0.19_30)]",
-  "bg-[oklch(0.7_0.15_32)]",
-  "bg-[oklch(0.78_0.11_35)]",
+  "bg-primary",
+  "bg-primary/85",
+  "bg-primary/70",
+  "bg-primary/55",
 ]
 
 function TopDepartments({ data }: { data: DashboardDepartment[] }) {
