@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useRef } from "react"
 import { Navigate, Outlet, Route, Routes } from "react-router-dom"
 import { Loader2 } from "lucide-react"
 import { DashboardLayout } from "@/layouts/DashboardLayout"
@@ -89,10 +89,23 @@ function SuperAdminOnly() {
 }
 
 /* ── Protected dashboard shell ────────────────────────────────────── */
+const LOGIN_PATH = {
+  super_admin: "/admin/login",
+  company_user: "/login",
+  client_company_user: "/client/login",
+} as const
+
 function AdminLayout() {
-  const { loggedIn, authLoading } = useApp()
+  const { loggedIn, authLoading, user } = useApp()
+  // Remember the last signed-in role so that after logout (or session expiry)
+  // we send the user back to the login page that matches their role.
+  const lastRole = useRef(user?.role)
+  if (user) lastRole.current = user.role
   if (authLoading) return <Spinner fullScreen />
-  if (!loggedIn) return <Navigate to="/login" replace />
+  if (!loggedIn)
+    return (
+      <Navigate to={LOGIN_PATH[lastRole.current ?? "company_user"]} replace />
+    )
   return <DashboardLayout />
 }
 
