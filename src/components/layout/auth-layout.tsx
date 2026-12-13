@@ -49,7 +49,7 @@ function AuthPanel({
   description,
 }: AuthPanelCopy) {
   return (
-    <section className="bg-dots relative hidden min-h-[640px] flex-col justify-between gap-8 overflow-hidden rounded-4xl p-10 lg:flex">
+    <section className="bg-dots relative hidden h-full min-h-[560px] flex-col justify-between gap-8 overflow-hidden rounded-4xl p-10 lg:flex">
       <Link
         to="/"
         className="flex w-fit items-center gap-2.5 rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring"
